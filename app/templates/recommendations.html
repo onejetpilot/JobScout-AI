@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% block content %}<section><form method="get" class="filters"><label>Должность или компания<input name="q" value="{{ q }}"></label><label>Направление<select name="profile"><option value="0">Оба направления</option>{% for p in profiles %}<option value="{{ p.id }}" {% if p.id == selected %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label><label>Минимальный балл<input type="number" name="minimum" min="0" max="100" value="{{ minimum }}"></label><label>Сначала лучшие<select name="sort_resume"><option value="0">Общий порядок</option>{% for key,name in resume_names.items() %}<option value="{{ key }}" {% if key==sort_resume %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label><button>Показать</button></form></section>
+{% from "score.html" import badge %}
+<div id="recommendation-results">
+{% if items %}<section class="scroll"><p>Вакансий по фильтрам · {{ total }}</p>
+<table class="score-table"><thead><tr><th>Вакансия</th>
+{% for key,name in resume_names.items() %}<th><a href="{{ request.url.include_query_params(sort_resume=key,number=1) }}">{{ name }} {{ '↓' if sort_resume==key else '' }}</a></th>{% endfor %}
+</tr></thead><tbody>
+{% for m in items %}<tr><td><a href="/vacancies/{{ m.vacancy_id }}">{{ m.title or 'Вакансия HH' }}</a><small>{{ m.employer_name or '' }} · <a data-jobscout-hh href="{{ m.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH ↗</a></small></td>
+{% for key in resume_names %}<td>{{ badge(m.scores[key], thresholds) }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>{% set has_next=number*30<total %}{% include 'pages.html' %}</section>
+{% else %}<section><p>Оценок по выбранным условиям пока нет.</p><a href="/vacancies">Выбрать вакансии для анализа</a></section>{% endif %}
+</div>
+{% include 'jobs.html' %}{% endblock %}

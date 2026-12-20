@@ -1,0 +1,6 @@
+**
+!app/**
+!migrations/**
+!tests/**
+!pyproject.toml
+!alembic.ini

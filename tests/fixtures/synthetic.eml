@@ -1,0 +1,27 @@
+From: fixture@example.invalid
+To: test@example.invalid
+Subject: SYNTHETIC Data Engineer
+Message-ID: <synthetic-jobscout@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="scout"
+
+--scout
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Синтетическое уведомление. https://hh.ru/vacancy/101
+--scout
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body><article data-vacancy>
+<a href="https://spb.hh.ru/vacancy/101?src=test&amp;x=1">Data Engineer</a>
+<span data-field="employer">Синтетическая компания А</span>
+<span data-field="salary">от 100 000 ₽ на руки</span>
+<span data-field="area">Москва</span></article>
+<article data-vacancy><a href="https://hh.ru/vacancy/102">коммерческий аналитик</a>
+<span data-field="employer">Синтетическая компания Б</span></article>
+<a href="https://example.invalid/click?token=example">Редирект</a>
+<script>https://hh.ru/vacancy/999</script>
+</body></html>
+--scout--

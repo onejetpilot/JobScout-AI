@@ -1,0 +1,13 @@
+<section><h2>Сопоставление с резюме</h2>
+{% set has_text = ((card.description or card.snippet or '')|trim|length) >= 40 %}
+<form method="post" action="/vacancies/{{ card.id }}/analyze"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="nav" value="{{ nav }}">
+{% if card.compare_selected %}<button name="action" value="remove">Убрать из сравнения</button>
+{% else %}<button class="primary">Сравнить с резюме</button>{% endif %}</form>
+{% if not card.compare_selected %}<small>Активные вакансии оцениваются в фоне. Выберите вакансию для приоритетной оценки и рекомендаций.</small>{% endif %}
+{% if not versions %}<p><a href="/resumes">Добавьте резюме</a> для подбора.</p>
+{% elif not has_text %}<p class="empty-hint">Сравнение начнётся после загрузки описания.</p>
+{% else %}
+{% from "score.html" import badge %}
+<div class="resume-scores">{% for item in matches|sort(attribute='resume.id') %}<span>{{ item.resume.name }} {{ badge(item.match) }}</span>{% endfor %}</div>
+{% endif %}</section>

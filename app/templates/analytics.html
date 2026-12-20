@@ -1,0 +1,74 @@
+{% extends 'base.html' %}{% block content %}
+{% macro amount(n) %}{{ '{:,}'.format(n).replace(',',' ') if n is not none else '—' }}{% endmacro %}
+{% set suffix = '&include_all=true' if include_all else '' %}
+<section>
+<div class="section-heading"><h2>Навыки и зарплаты</h2><a href="/profiles">Настроить поиски</a></div>
+<nav class="stage-tabs">
+{% for key,label in [('search','Все поиски · ' ~ searches|length),('title','Должности · ' ~ titles|length),('role','Дата-инженер и продакт-менеджер'),('profile','Направления')] %}
+<a href="/analytics?scope={{ key }}{{ suffix }}" {% if scope==key %}aria-current="true"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+<form class="inline" method="get">
+<input type="hidden" name="scope" value="{{ scope }}">
+{% if selected %}<input type="hidden" name="profile" value="{{ selected }}">{% endif %}
+{% if phrase %}<input type="hidden" name="phrase" value="{{ phrase }}">{% endif %}
+{% if title_filter %}<input type="hidden" name="title_filter" value="{{ title_filter }}">{% endif %}
+<label class="check"><input type="checkbox" name="include_all" value="true" {% if include_all %}checked{% endif %}> Вся база, включая архив, скрытые и непроверенные</label><button class="small">Применить</button></form>
+<small>{{ 'Вся база' if include_all else 'Активные вакансии без скрытых' }} · Без названия · {{ unnamed }}. Доли навыков считаются среди карточек с указанными навыками.</small>
+{% if scope=='search' %}
+<p>Выберите запрос для разбора навыков и зарплат. В столбце «HH» показаны вакансии с подтверждённой привязкой к запросу. «По названию» добавляет остальные карточки с точной фразой в названии. В старых запусках привязки к запросам отсутствуют.</p>
+<small>Одна вакансия может подойти к нескольким запросам. В каждой строке она учтена один раз.</small>
+{% elif scope=='title' %}
+<form method="get" action="/analytics#market-results" class="title-picker">
+<input type="hidden" name="scope" value="title">{% if include_all %}<input type="hidden" name="include_all" value="true">{% endif %}
+<label>Поиск по названию должности<input type="search" id="title-search" placeholder="Например, BI, закупки или аналитик"></label>
+<label>Должность и число вакансий<select name="title_filter" size="7" required>
+{% for item in titles.values() %}<option value="{{ item.title }}" {% if item.title==title_filter %}selected{% endif %}>{{ item.title }} · {{ item.cards|length }}</option>{% endfor %}
+</select></label><div class="inline"><button class="primary">Показать навыки и зарплаты</button><small id="title-count" role="status"></small></div>
+</form>
+{% elif scope=='profile' %}<p>По принадлежности к одному поисковому направлению. Вакансии с пересечением направлений исключены.</p>
+{% else %}<p>Две основные роли по названиям на русском и английском. Остальные доступны на вкладке «Должности».</p>{% endif %}
+</section>
+{% if scope=='search' %}
+<div class="market-columns">
+{% for p in available %}<section class="market-panel" data-direction="{{ p.id }}"><h2>{{ p.name }}</h2>
+<table class="query-catalog"><thead><tr><th>Поисковый запрос</th><th>HH</th><th>По названию</th><th>Всего</th></tr></thead>
+<tbody>{% for item in searches if item.profile==p.id %}
+<tr {% if selected==p.id and phrase==item.phrase %}class="current-query"{% endif %}>
+<td><a href="/analytics?scope=search&amp;profile={{ p.id }}&amp;phrase={{ item.phrase|urlencode }}{{ suffix }}#market-results">{{ item.phrase }}</a>
+<small>{% for top in item.top %}{{ top.skill }} ({{ top.count }}){% if not loop.last %} · {% endif %}{% else %}Нет данных о навыках{% endfor %}</small></td>
+<td>{{ item.confirmed }}</td><td>{{ item.cards|length - item.confirmed }}</td><td><b>{{ item.cards|length }}</b></td></tr>
+{% else %}<tr><td colspan="4">Нет сохранённых запросов</td></tr>{% endfor %}</tbody></table></section>{% endfor %}
+</div>
+{% endif %}
+<div class="market-columns" id="market-results">
+{% if not groups and (title_filter or phrase) %}<section>Нет совпадений. Проверьте выборку или включите всю базу.</section>{% endif %}
+{% for group in groups %}
+<section class="market-panel" data-direction="{{ group.id }}">
+<div class="section-heading"><h2>{{ group.name }}</h2><span class="chip">{{ group.total }} вакансий</span></div>
+<h3>Частые навыки</h3><small>Навыки указаны в {{ group.tagged }} из {{ group.total }} вакансий</small>
+{% for row in group.ranking %}
+{% if loop.index == 11 %}<details><summary>Ещё {{ group.ranking|length - 10 }} навыков</summary>{% endif %}
+<div class="skill-row"><span>{{ row.skill }}</span><progress max="100" value="{{ row.share }}" aria-label="{{ row.skill }}"></progress><b>{{ row.count }}</b><span>{{ row.share|string|replace('.',',') }}%</span></div>
+{% if loop.last and loop.index > 10 %}</details>{% endif %}
+{% else %}<p>Пока нет карточек с указанными навыками.</p>{% endfor %}
+<h3>Зарплаты</h3><small>Суммы указаны в {{ group.paid }} из {{ group.total }} вакансий. Каждая граница считается отдельно.</small>
+{% for row in group.pay %}
+<div class="pay-group"><strong>{{ row.currency or 'Валюта не указана' }} · {{ 'налоги не указаны' if row.salary_gross is none else 'до налогов' if row.salary_gross else 'на руки' }}</strong> · {{ row.sample }} вак.
+<table><thead><tr><th>Граница</th><th>От ({{ row.n_from }})</th><th>До ({{ row.n_to }})</th></tr></thead>
+<tbody><tr><th>Медиана</th><td>{{ amount(row.median_from) }}</td><td>{{ amount(row.median_to) }}</td></tr>
+<tr><th>Средняя</th><td>{{ amount(row.avg_from) }}</td><td>{{ amount(row.avg_to) }}</td></tr></tbody></table>
+<small>25-й процентиль «от» · {{ amount(row.p25) }} &nbsp; 75-й процентиль «до» · {{ amount(row.p75) }}</small></div>
+{% else %}<p>Зарплаты пока не указаны.</p>{% endfor %}
+{% if scope in ('title','search') and group.cards %}<details><summary>Вакансии в выборке · {{ group.total }}</summary>
+<ul>{% for card in group.cards %}<li><a href="/vacancies/{{ card.id }}">{{ card.title or 'Вакансия №' ~ card.id }}</a></li>{% endfor %}</ul></details>{% endif %}
+{% if group.gaps and group.tagged %}<h3>Не указано в резюме</h3>{% for name,gaps in group.gaps %}<h4>{{ name }}</h4>
+{% for gap in gaps %}<span class="chip">{{ gap.skill }} · {{ gap.count }}</span> {% else %}<small>Все частые навыки указаны.</small>{% endfor %}{% endfor %}{% endif %}
+</section>{% endfor %}
+</div>
+<section><h2>Собственная база</h2><p>В выборке {{ summary.total }} вакансий. За 7 дней добавлено {{ summary.new }}. Дата публикации неизвестна у {{ summary.unpublished }}, зарплата отсутствует у {{ summary.no_salary }}.</p><div class="form-grid"><div><h3>Доступность</h3><ul>{% for s in distribution %}<li>{{ statuses[s.availability_status] }} · {{ s.count }}</li>{% endfor %}</ul></div><div><h3>Направления</h3><ul>{% for p in profiles %}<li>{{ p.name }} · {{ p.count }}</li>{% endfor %}</ul><small>Вакансия может входить в оба направления.</small></div></div></section>
+{% if duplicates %}<section><details><summary>Возможные дубли · {{ duplicates|length }} групп</summary>
+<p>Совпали должность, компания, город и описание. Откройте карточки, чтобы сравнить публикации.</p>
+{% for d in duplicates %}<p>{{ d.title }} · {{ d.employer_name }} · {{ d.area }} {% for id in d.ids %}<a href="/vacancies/{{ id }}">№{{ id }}</a> {% endfor %}</p>{% endfor %}
+</details></section>{% endif %}
+<section><h2>Отклики</h2><div class="form-grid"><div><h3>Текущие этапы</h3><ul>{% for a in applications %}<li>{{ stages[a.stage] }} · {{ a.count }}</li>{% else %}<li>Откликов пока нет.</li>{% endfor %}</ul></div><div><h3>Переходы между этапами</h3><ul>{% for t in transitions %}<li>{{ stages.get(t.source,t.source) }} → {{ stages.get(t.target,t.target) }} · {{ t.count }}</li>{% endfor %}</ul></div></div></section>{% endblock %}

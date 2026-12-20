@@ -1,0 +1,2 @@
+<label>Извлечённый текст<textarea name="source_text" rows="7" maxlength="60000">{{ source_text or '' }}</textarea></label>
+<p>Проверьте каждое утверждение перед сохранением. Для анализа используются факты из полей ниже.</p><div class="form-grid">{% for key,label in categories.items() %}<label>{{ label }} · по строке на факт<textarea name="{{ key }}" rows="4">{{ facts.get(key,[])|join('\n') }}</textarea></label>{% endfor %}</div>

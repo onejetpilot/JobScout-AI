@@ -1,0 +1,5 @@
+<nav class="pagination" aria-label="Страницы">
+{% if number > 1 %}<a href="{{ request.url.include_query_params(number=number-1) }}">Назад</a>{% endif %}
+<span>Страница {{ number }}</span>
+{% if has_next %}<a href="{{ request.url.include_query_params(number=number+1) }}">Далее</a>{% endif %}
+</nav>

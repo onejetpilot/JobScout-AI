@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block actions %}{% if path == '/applications' %}<a class="button" href="/board">Доска откликов</a>{% endif %}<a class="button" href="/recommendations">Рекомендации →</a>{% endblock %}
+{% block content %}
+{% if contacts %}<section><h2>Ближайшие контакты</h2><ul>{% for c in contacts %}<li>{{ c.next_contact_at|local }} · <a href="/vacancies/{{ c.id }}">{{ c.title or 'Вакансия HH' }}</a>{% if c.interview_step %} · {{ c.interview_step }}{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+{% if path == '/applications' %}<nav class="stage-tabs" aria-label="Этапы отклика">
+<a href="?reset=1" {% if not filters.get('stage') %}aria-current="true"{% endif %}>Все отклики</a>
+{% for key,label in [('APPLIED','Откликнулся'),('INTERVIEW','Собеседование'),('OFFER','Оффер'),('REJECTED','Отказ')] %}<a href="?stage={{ key }}" {% if filters.get('stage') == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>{% endif %}
+{% if search_run %}<p class="inline"><span>Результаты запуска №{{ search_run }}</span><a href="{{ path }}?reset=1">Показать все вакансии</a></p>{% endif %}
+<section class="search-panel"><form method="get" action="{{ path }}">{% if search_run %}<input type="hidden" name="run" value="{{ search_run }}">{% endif %}<div class="search-row">
+<label class="search-label"><span>Поиск вакансий</span><input name="q" value="{{ filters.get('q','') }}" placeholder="Название, компания или адрес"></label><button class="primary">Найти</button></div>
+<details {% if filters.get('commute') or filters.get('profile') or filters.get('work_format') or filters.get('status') or filters.get('stage') or filters.get('age') or filters.get('salary') or filters.get('territory') or filters.get('hidden') or filters.get('sort','new') != 'new' %}open{% endif %}><summary>Фильтры и сортировка</summary><div class="filters">
+<label>Направление<select name="profile"><option value="">Все</option>{% for p in profiles %}<option value="{{ p.id }}" {% if filters.get('profile') == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}<option value="none" {% if filters.get('profile') == 'none' %}selected{% endif %}>Без направления</option></select></label>
+<label>Формат работы<select name="work_format"><option value="">Все форматы</option>
+{% for key, name in work_formats.items() %}<option value="{{ key }}" {% if filters.get('work_format') == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+<option value="unknown" {% if filters.get('work_format') == 'unknown' %}selected{% endif %}>Не указан</option></select></label>
+<label>Город или регион<select name="territory"><option value="">Все регионы</option>
+{% if filters.get('territory') and filters.get('territory') not in territories %}<option selected>{{ filters.get('territory') }}</option>{% endif %}
+{% for region in territories %}<option value="{{ region }}" {% if filters.get('territory') == region %}selected{% endif %}>{{ region }}</option>{% endfor %}</select></label>
+<label>Доступность<select name="status"><option value="">Все статусы</option>{% for key,label in statuses.items() %}<option value="{{ key }}" {% if filters.get('status') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Этап<select name="stage"><option value="">{{ 'Без пропущенных' if path == '/vacancies' and filters.get('hidden') != 'yes' else 'Все этапы' }}</option>{% if path == '/vacancies' %}<option value="ALL" {% if filters.get('stage') == 'ALL' %}selected{% endif %}>Все, включая пропущенные</option>{% endif %}{% for key,label in stages.items() %}<option value="{{ key }}" {% if filters.get('stage') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Возраст<select name="age"><option value="">Любой</option><option value="week" {% if filters.get('age') == 'week' %}selected{% endif %}>Добавлены за 7 дней</option><option value="stale" {% if filters.get('age') == 'stale' %}selected{% endif %}>Старше 30 дней</option><option value="unknown" {% if filters.get('age') == 'unknown' %}selected{% endif %}>Неизвестен</option></select></label>
+<label>Зарплата от, ₽<input type="number" name="salary" min="0" value="{{ filters.get('salary','') }}"></label>
+<label>В пути от ЖК «Красногорский»<select name="commute"><option value="">Любое время</option>{% for t in [30,45,60,75,90,120] %}<option value="{{ t }}" {% if filters.get('commute') == t|string %}selected{% endif %}>До {{ t }} мин</option>{% endfor %}</select></label>
+<label>Сортировка<select name="sort">{% for key,label in [('new','По дате обнаружения'),('commute','Быстрее на транспорте'),('checked','По дате проверки'),('salary','По зарплате в ₽'),('score_desc','Сначала высокие оценки'),('score_asc','Сначала низкие оценки')] %}<option value="{{ key }}" {% if filters.get('sort') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label class="check"><input type="checkbox" name="hidden" value="yes" {% if filters.get('hidden') == 'yes' %}checked{% endif %}> Включить скрытые</label>
+<button>Применить фильтры</button><a href="{{ path }}?reset=1">Сбросить</a></div></details>
+<label class="check"><input type="checkbox" name="compare" value="yes" {% if filters.get('compare') == 'yes' %}checked{% endif %}> Только выбранные для сравнения</label></form></section>
+{% if exports %}<details class="action-menu" data-vacancy-tools>
+<summary>Действия со списком</summary>
+<div class="inline"><a href="/export/csv?view={{ path }}&amp;{{ query }}">CSV</a><a href="/export/xlsx?view={{ path }}&amp;{{ query }}">Excel</a><a href="/export/history.csv?view={{ path }}&amp;{{ query }}">История откликов</a></div>
+{% if cards %}<form class="inline" id="bulk" method="post" action="/bulk"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Действие для отмеченных<select name="action"><option value="analyze">Сравнить с резюме</option><option value="remove_comparison">Убрать из сравнения</option><option value="favorite">В избранное</option><option value="hide">Скрыть</option><option value="export">Скачать выбранные</option></select></label><button>Применить</button></form>{% endif %}
+</details>{% endif %}
+{% from "score.html" import badge %}
+{% if cards %}<div class="vacancy-results">
+<table aria-label="Список вакансий">
+<thead><tr>
+{% if exports %}<th class="bulk-col">Выбор</th>{% endif %}
+<th class="star-col" aria-label="Избранное">☆</th><th>Вакансия</th><th class="employer-col">Компания и город</th><th class="salary-col">Зарплата</th><th class="status-col">Статус</th>
+{% for name in resume_names.values() %}<th class="resume-col">{{ name }}</th>{% endfor %}
+<th class="decisions-col">Действия</th></tr></thead>
+<tbody>{% for v in cards %}
+{% set best=matches_by_id.get(v.id) %}
+{% set back=path ~ '?' ~ query ~ '&page=' ~ number %}
+<tr id="card-{{ v.id }}">
+{% if exports %}<td class="bulk-col"><input class="card-select" form="bulk" type="checkbox" name="ids" value="{{ v.id }}" aria-label="Выбрать вакансию {{ v.external_id }}"></td>{% endif %}
+<td class="star-col"><form action="/vacancies/{{ v.id }}/application" method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="view" value="list"><input type="hidden" name="back" value="{{ back }}#card-{{ v.id }}">
+<button class="fav" name="favorite" value="{{ 'no' if v.favorite else 'yes' }}" aria-label="{{ 'Убрать из избранного' if v.favorite else 'В избранное' }}" aria-pressed="{{ 'true' if v.favorite else 'false' }}">{{ '★' if v.favorite else '☆' }}</button></form></td>
+<td><a href="/vacancies/{{ v.id }}?nav={{ nav }}"><strong>{{ v.title or 'Вакансия №' ~ v.external_id }}</strong></a>
+<small>{{ 'Опубликована' if v.published_at else 'Добавлена' }} {{ ((v.published_at or v.first_seen_at)|local)[:10] }} · <a data-jobscout-hh href="{{ v.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH ↗</a></small>
+{% if v.notes %}<small>{{ v.notes|truncate(95) }}</small>{% endif %}</td>
+<td>{{ v.employer_name or '—' }}<small>{{ v.area or 'Город не указан' }}</small><small class="commute" data-distance>{{ distance(v) }}</small><small data-work-address>{{ v.work_address or '' }}</small><small data-work-format>{{ (v.work_format or '')|trim or (v.inferred_format ~ ' · по описанию' if v.inferred_format else '') }}</small></td>
+<td>{% if v|pay_label %}<strong>{{ v|pay_label }}</strong>
+{% if v.salary_gross is not none %}<small>{{ 'До налогов' if v.salary_gross else 'На руки' }}</small>{% endif %}{% else %}—{% endif %}</td>
+<td><span class="chip {% if v.availability_status=='ACTIVE' %}chip-green{% endif %}">{{ statuses[v.availability_status] }}</span>
+{% if v.stage and v.stage!='NEW' %}<small>{{ stages[v.stage] }}</small>{% endif %}
+{% if v.completeness!='full' %}<small>{{ 'Фрагмент' if v.completeness=='partial' else 'Нет описания' }}</small>{% endif %}
+<small class="direction-note">{{ v.profile_names|join(', ') or 'Без направления' }}</small></td>
+{% for key in resume_names %}<td class="resume-col">{% if best %}{{ badge(best.scores.get(key)) }}{% else %}—{% endif %}</td>{% endfor %}
+<td><div class="table-decisions"><form method="post" action="/vacancies/{{ v.id }}/analyze">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="{{ back }}#card-{{ v.id }}">
+{% if v.compare_selected %}<button class="small" name="action" value="remove">Убрать из сравнения</button>{% else %}<button class="small">Сравнить с резюме</button>{% endif %}</form>
+{% with vacancy_id=v.id, current_stage=v.stage, return_to=back %}{% include 'skip_action.html' %}{% endwith %}
+</div></td></tr>
+{% endfor %}</tbody></table></div>{% else %}<section class="empty"><h2>Вакансий по этим условиям пока нет</h2><a href="/import">Перейти к импорту</a></section>{% endif %}
+<div class="pagination">{% if number > 1 %}<a href="?{{ query }}&amp;page={{ number-1 }}">Назад</a>{% endif %}<span>Страница {{ number }}</span>{% if has_next %}<a href="?{{ query }}&amp;page={{ number+1 }}">Далее</a>{% endif %}</div>{% endblock %}

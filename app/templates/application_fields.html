@@ -1,0 +1,6 @@
+<div class="filters"><label>Дата отклика<input type="datetime-local" name="applied_at" value="{{ local_input(application.applied_at) if application else '' }}"></label>
+<label>Следующий контакт<input type="datetime-local" name="next_contact_at" value="{{ local_input(application.next_contact_at) if application else '' }}"></label>
+<label>Шаг собеседования<input name="interview_step" value="{{ application.interview_step or '' }}"></label>
+<label>Причина отказа<input name="rejection_reason" value="{{ application.rejection_reason or '' }}"></label>
+<label>Версия резюме<select name="resume_version_id"><option value="">Не выбрана</option>{% for r in versions %}<option value="{{ r.id }}" {% if application and application.resume_version_id == r.id %}selected{% endif %}>{{ r.name }} · №{{ r.id }}</option>{% endfor %}</select></label>
+</div>

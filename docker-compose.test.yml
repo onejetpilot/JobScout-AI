@@ -1,0 +1,8 @@
+services:
+  backup:
+    profiles: ["disabled-in-tests"]
+  app:
+    ports: !reset []
+    environment:
+      JOBSCOUT_TEST_DB: "1"
+      RUN_SCHEDULER: "false"

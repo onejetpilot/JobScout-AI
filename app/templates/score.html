@@ -1,0 +1,10 @@
+{% macro badge(m, limits=[85,70,50]) -%}
+{% if m and m.score is not none %}
+<b class="match-number {{ 'high' if m.score >= limits[1] else 'medium' if m.score >= limits[2] else 'low' }}" title="{{ m.source }}">{{ m.score|round|int }} / 100</b>
+{% else %}<b class="match-number" title="Нет оценки">—</b>{% endif %}
+{%- endmacro %}
+{% macro scores(row) -%}
+<div class="resume-scores">{% for key,name in row.resume_names.items() %}
+<span>{{ name }} {{ badge(row.scores[key]) }}</span>
+{% endfor %}</div>
+{%- endmacro %}

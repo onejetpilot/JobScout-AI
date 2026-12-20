@@ -1,0 +1,10 @@
+{% if not current_stage or current_stage in ('NEW', 'SKIPPED') %}
+<form method="post" action="/vacancies/{{ vacancy_id }}/application" class="skip-action">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="quick" value="skip">
+  {% if nav and not return_to %}<input type="hidden" name="nav" value="{{ nav }}">{% endif %}
+  <input type="hidden" name="stage" value="{{ 'NEW' if current_stage == 'SKIPPED' else 'SKIPPED' }}">
+  {% if return_to %}<input type="hidden" name="view" value="list"><input type="hidden" name="back" value="{{ return_to }}">{% endif %}
+  <button class="{{ 'small' if return_to else '' }}">{{ 'Вернуть в новые' if current_stage == 'SKIPPED' else 'Не откликаться' }}</button>
+</form>
+{% endif %}

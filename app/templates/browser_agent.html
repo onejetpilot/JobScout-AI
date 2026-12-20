@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block content %}
+<section><h2>Открыть на HH и сохранить</h2>
+<p>Один клик по «На HH» в списке или «Открыть на HH» в карточке открывает вакансию в вашем браузере и передаёт описание и формат работы в JobScout.</p>
+<details><summary>Как подключить расширение</summary><p>В управлении расширениями браузера включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку <code>G:\projects\jobscout\app\static\hh-extension</code>. Обновите вкладки JobScout. Без расширения ссылка только открывает сайт.</p></details></section>
+<section><div class="section-heading"><h2>Браузер</h2><span class="chip {% if live %}chip-green{% endif %}">{{ 'HH включён' if live else 'Локальная проверка' }}</span></div>
+<p>{{ channel|capitalize }} · отдельный профиль Playwright. {{ 'Браузерные задачи приостановлены.' if config.get('paused') else '' }}</p>
+{% if not live %}<p class="empty-hint">Поиск и обновление на HH выключены. Проверка агента открывает только тестовые страницы и не добавляет записи в рабочую базу.</p>{% endif %}
+<div class="inline"><a class="button" href="https://hh.ru/" target="_blank" rel="noopener noreferrer">Открыть браузер</a><a href="https://hh.ru/account/login" target="_blank" rel="noopener noreferrer">Войти в HH ↗</a></div>
+<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
+<button class="primary" name="action" value="demo">Проверить на тестовых страницах</button>
+<button name="action" value="search" {% if not live %}disabled{% endif %}>Запустить поиск</button>{% if config.get('auto_details') %}<button name="action" value="refresh" {% if not live %}disabled{% endif %}>Возобновить загрузку</button>{% endif %}
+<button name="action" value="stop">Остановить</button></form>
+<small>Поиск идёт по одной странице без ожидания описаний. {% if config.get('auto_details') %}Фоновая загрузка карточек начнётся после поиска.{% else %}Карточки заполняются при открытии через расширение JobScout.{% endif %}</small></section>
+<section><details><summary>Профили, расписание и анализ</summary><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="inline">{% for p in profiles %}<label class="check"><input type="checkbox" name="profile" value="{{ p.id }}" {% if p.id in config.get('profiles',[1,2]) %}checked{% endif %}>{{ p.name }}</label>{% endfor %}</div>
+<div class="filters"><label>Интервал, минут<input name="interval" type="number" min="30" max="1440" value="{{ config.get('interval',60) }}"></label>
+</div>
+<label class="check"><input type="checkbox" name="schedule" value="yes" {% if config.get('schedule') %}checked{% endif %} {% if not live %}disabled{% endif %}> Поиск по расписанию</label>
+<label class="check"><input type="checkbox" name="auto_analysis" value="yes" {% if config.get('auto_analysis',true) %}checked{% endif %}> Фоновая оценка вакансий и разбор резюме в Ollama</label>
+<label class="check"><input type="checkbox" name="auto_details" value="yes" {% if config.get('auto_details') %}checked{% endif %}> После поиска проверять вакансии с неизвестным статусом по одной каждые 10 секунд</label>
+<button name="action" value="save">Сохранить</button></form><a href="/profiles">Редактировать поиски</a></details></section>
+<section><div class="section-heading"><h2>Журнал поиска HH</h2><a href="/browser-agent">Обновить журнал</a></div>
+{% if runs %}<div class="scroll"><table><thead><tr><th>Когда</th><th>Задача</th><th>Результат</th></tr></thead><tbody>{% for run in runs %}<tr><td>{{ run.started_at|local }}</td><td>{{ 'Локальная проверка' if run.adapter == 'hh_browser_demo' else 'Поиск HH' }}</td><td>{{ {'OK':'Готово','PARTIAL':'Требует сверки','QUEUED':'В очереди','RUNNING':'Выполняется','STOPPED':'Остановлено','INTERRUPTED':'Прервано','ERROR':'Ошибка','RETRY':'Временная ошибка','BLOCKED':'Доступ ограничен','UNAVAILABLE':'Выдача собрана частично'}.get(run.status,run.status) }}
+{% if run.error_summary %}<small>{{ run.error_summary }}</small>{% endif %}
+{% if run.cooldown %}<small>Пауза до {{ run.browser_retry_at|local }}</small>{% endif %}
+{% if run.browser_cursor and run.browser_cursor.scope == 'title-region-v1' and run.counters.get('found',0) %}<a href="/vacancies?run={{ run.id }}">Вакансии этого запуска →</a>{% endif %}
+{% if run.browser_cursor and run.browser_cursor.scope != 'title-region-v1' %}<small>Запуск до уточнения поиска по названиям и региону.</small>{% endif %}
+{% if live and run.browser_cursor and run.browser_cursor.scope == 'title-region-v1' and run.browser_cursor.url and run.status in ('BLOCKED','RETRY','INTERRUPTED','STOPPED','ERROR','UNAVAILABLE') %}
+<a href="{{ run.browser_cursor.url }}" target="_blank" rel="noopener noreferrer">Открыть выдачу в браузере ↗</a>
+{% if not run.cooldown %}<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="run" value="{{ run.id }}"><button class="small" name="action" value="resume">Продолжить</button></form>{% endif %}
+{% endif %}
+{% set counts=run.counters %}{% if counts %}<small>Найдено {{ counts.get('found',0) }} · Добавлено {{ counts.get('new',0) }} · Обновлено {{ counts.get('updated',0) }} · Пропущено {{ counts.get('skipped',0) }}{% if counts.get('total_queries') is defined %} · Запросы {{ counts.get('finished_queries',0) }} / {{ counts.total_queries }} · Страниц {{ counts.get('pages',0) }}{% endif %}{% if run.adapter == 'hh_browser_demo' %} · Разобрано {{ counts.get('parsed',0) }} · В архиве {{ counts.get('archived',0) }} · Сессия {{ 'сохранена' if counts.get('session') else 'не подтверждена' }}{% endif %}</small>{% endif %}
+{% if run.browser_cursor and run.browser_cursor.get('audit') %}
+<details><summary>Сверка с HH</summary><ul>
+{% for index, audit in run.browser_cursor.audit.items() %}
+{% set item=run.browser_cursor.plan[index|int] %}
+<li>{{ item.get('phrase', 'Запрос №' ~ ((index|int)+1)) }} · Собрано {{ audit.collected }} · HH {{ audit.reported if audit.reported is not none else 'не указано' }}
+{% if not audit.finished %} · В работе{% elif audit.reported is none %} · Не проверено{% elif audit.collected != audit.reported %} · Расхождение{% else %} · Совпало{% endif %}</li>
+{% endfor %}</ul></details>
+{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>Запусков браузера пока нет.</p>{% endif %}
+{% if live %}<small>Карточек из браузера с анализом Ollama: {{ analyzed }}</small>{% endif %}
+{% if fetched %}<ul>{% for item in fetched %}<li><a href="/vacancies/{{ item.vacancy_id }}">{{ item.title or item.external_id }}</a> · {{ item.message or item.status }}</li>{% endfor %}</ul>{% endif %}</section>
+{% endblock %}

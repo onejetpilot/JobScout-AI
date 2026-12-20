@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block actions %}<a class="button" href="/applications">Расширенные фильтры</a>{% endblock %}
+{% block content %}
+<section class="application-table">
+<form method="get" action="/board" class="search-row">
+<input type="hidden" name="stage" value="{{ stage }}">
+<label class="search-label"><input type="search" name="q" maxlength="200" value="{{ q }}" aria-label="Поиск по вакансии или компании" placeholder="Название вакансии или компания"></label>
+<button class="primary">Найти</button>
+{% if q or stage %}<a href="/board">Сбросить</a>{% endif %}
+</form>
+<nav class="stage-tabs" aria-label="Фильтр по статусу">
+<a href="/board?q={{ q|urlencode }}" {% if not stage %}aria-current="page"{% endif %}>Все <b>{{ total }}</b></a>
+{% for key,label in stages.items() %}
+<a href="/board?stage={{ key }}&amp;q={{ q|urlencode }}" {% if stage==key %}aria-current="page"{% endif %}>{{ 'Избранное' if key=='NEW' else label }} <b>{{ counts[key] }}</b></a>
+{% endfor %}
+</nav>
+{% if cards %}
+<div class="board-scroll">
+<table aria-label="Вакансии и статусы откликов">
+<thead><tr><th>Вакансия</th><th>Компания</th><th>Статус</th><th>Дата отклика</th><th>Следующий контакт</th><th>Заметки</th></tr></thead>
+<tbody>
+{% for card in cards %}
+<tr>
+<td><a href="/vacancies/{{ card.id }}"><strong>{{ card.title or 'Вакансия №' ~ card.id }}</strong></a>
+<small><a data-jobscout-hh href="{{ card.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH ↗</a></small>
+{% if card.notes %}<small class="compact-notes">{{ card.notes }}</small>{% endif %}</td>
+<td>{{ card.employer_name or '—' }}{% if card.area %}<small>{{ card.area }}</small>{% endif %}</td>
+<td><form method="post" action="/vacancies/{{ card.id }}/application" class="stage-edit">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="view" value="board"><input type="hidden" name="previous" value="{{ card.stage }}">
+<input type="hidden" name="back" value="/board?{{ back }}">
+<select name="stage" data-stage="{{ card.stage }}" aria-label="Статус вакансии {{ card.title or card.id }}">
+{% for key,name in stages.items() %}<option value="{{ key }}" {% if key==card.stage %}selected{% endif %}>{{ 'Избранное' if key=='NEW' else name }}</option>{% endfor %}
+</select><button class="small">Сохранить</button>
+</form>{% if card.stage=='INTERVIEW' and card.interview_step %}<small>{{ card.interview_step }}</small>{% endif %}</td>
+<td>{{ (card.applied_at|local)[:10] if card.applied_at else '—' }}</td>
+<td>{{ card.next_contact_at|local if card.stage in ('INTERVIEW','APPLIED','OFFER') else '—' }}</td>
+<td>{{ card.notes or '—' }}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% if number>1 or has_next %}{% include 'pages.html' %}{% endif %}
+{% elif q or stage %}<p>По этим условиям вакансий нет. <a href="/board">Показать все</a></p>
+{% else %}<p>Добавьте вакансию в избранное или укажите статус в карточке. <a href="/vacancies">Выбрать вакансию</a></p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · JobScout AI</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/ui.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">К содержимому</a>
+<aside class="sidebar">
+<a class="brand" href="/"><span class="brand-mark" aria-hidden="true">J</span><span>JobScout<span class="brand-ai"> AI</span></span></a>
+<nav aria-label="Разделы">
+{% for group, links in [
+('Поиск работы',[('/','⌂','Главная'),('/vacancies','▤','Вакансии'),('/recommendations','✦','Рекомендации'),('/board','✓','Отклики')]),
+('Подготовка',[('/resumes','▣','Резюме'),('/profiles','⌕','Поиски'),('/browser-agent','▱','Поиск HH')]),
+('Данные',[('/archive','▱','Архив'),('/analytics','▥','Аналитика'),('/settings','⚙','Настройки')])] %}
+<div class="nav-group"><p>{{ group }}</p>
+{% for href, icon, label in links %}
+{% set active = request.url.path == href or (href == '/board' and request.url.path == '/applications') or (href != '/' and request.url.path.startswith(href ~ '/')) %}
+<a href="{{ href }}" {% if active %}aria-current="page"{% endif %}><span aria-hidden="true" class="nav-icon">{{ icon }}</span>{{ label }}</a>
+{% endfor %}</div>
+{% endfor %}
+</nav>
+<div class="side-bottom"><a class="button sidebar-import" href="/import">＋ Добавить вакансии</a></div>
+</aside>
+<div class="workspace">
+<main id="main">
+<header class="page-header"><h1>{{ title }}</h1>{% block actions %}{% endblock %}</header>
+{% block content %}{% endblock %}
+</main>
+</div>
+</body></html>
