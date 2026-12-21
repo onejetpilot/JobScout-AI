@@ -11,7 +11,7 @@
 <button class="primary" name="action" value="demo">Проверить на тестовых страницах</button>
 <button name="action" value="search" {% if not live %}disabled{% endif %}>Запустить поиск</button>{% if config.get('auto_details') %}<button name="action" value="refresh" {% if not live %}disabled{% endif %}>Возобновить загрузку</button>{% endif %}
 <button name="action" value="stop">Остановить</button></form>
-<small>Поиск идёт по одной странице без ожидания описаний. {% if config.get('auto_details') %}Фоновая загрузка карточек начнётся после поиска.{% else %}Карточки заполняются при открытии через расширение JobScout.{% endif %}</small></section>
+<small>Каждый запрос выполняется дважды — по Москве и области и по удалёнке без ограничения региона. После разбора вакансии из других регионов без удалёнки удаляются. {% if config.get('auto_details') %}Фоновая загрузка карточек начнётся после поиска.{% else %}Карточки заполняются при открытии через расширение JobScout.{% endif %}</small></section>
 <section><details><summary>Профили, расписание и анализ</summary><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="inline">{% for p in profiles %}<label class="check"><input type="checkbox" name="profile" value="{{ p.id }}" {% if 'profiles' not in config or p.id in config.profiles %}checked{% endif %}>{{ p.name }}</label>{% endfor %}</div>
 <div class="filters"><label>Интервал, минут<input name="interval" type="number" min="30" max="1440" value="{{ config.get('interval',60) }}"></label>
@@ -24,9 +24,9 @@
 {% if runs %}<div class="scroll"><table><thead><tr><th>Когда</th><th>Задача</th><th>Результат</th></tr></thead><tbody>{% for run in runs %}<tr><td>{{ run.started_at|local }}</td><td>{{ 'Локальная проверка' if run.adapter == 'hh_browser_demo' else 'Поиск HH' }}</td><td>{{ {'OK':'Готово','PARTIAL':'Требует сверки','QUEUED':'В очереди','RUNNING':'Выполняется','STOPPED':'Остановлено','INTERRUPTED':'Прервано','ERROR':'Ошибка','RETRY':'Временная ошибка','BLOCKED':'Доступ ограничен','UNAVAILABLE':'Выдача собрана частично'}.get(run.status,run.status) }}
 {% if run.error_summary %}<small>{{ run.error_summary }}</small>{% endif %}
 {% if run.cooldown %}<small>Пауза до {{ run.browser_retry_at|local }}</small>{% endif %}
-{% if run.browser_cursor and run.browser_cursor.scope == 'title-region-v1' and run.counters.get('found',0) %}<a href="/vacancies?run={{ run.id }}">Вакансии этого запуска →</a>{% endif %}
-{% if run.browser_cursor and run.browser_cursor.scope != 'title-region-v1' %}<small>Запуск до уточнения поиска по названиям и региону.</small>{% endif %}
-{% if live and run.browser_cursor and run.browser_cursor.scope == 'title-region-v1' and run.browser_cursor.url and run.status in ('BLOCKED','RETRY','INTERRUPTED','STOPPED','ERROR','UNAVAILABLE') %}
+{% if run.browser_cursor and run.browser_cursor.scope == 'moscow-remote-v2' and run.counters.get('found',0) %}<a href="/vacancies?run={{ run.id }}">Вакансии этого запуска →</a>{% endif %}
+{% if run.browser_cursor and run.browser_cursor.scope != 'moscow-remote-v2' %}<small>Запуск до уточнения поиска по названиям и региону.</small>{% endif %}
+{% if live and run.browser_cursor and run.browser_cursor.scope == 'moscow-remote-v2' and run.browser_cursor.url and run.status in ('BLOCKED','RETRY','INTERRUPTED','STOPPED','ERROR','UNAVAILABLE') %}
 <a href="{{ run.browser_cursor.url }}" target="_blank" rel="noopener noreferrer">Открыть выдачу в браузере ↗</a>
 {% if not run.cooldown %}<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="run" value="{{ run.id }}"><button class="small" name="action" value="resume">Продолжить</button></form>{% endif %}
 {% endif %}

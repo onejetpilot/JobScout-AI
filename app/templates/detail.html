@@ -13,7 +13,7 @@
 <dt>Адрес работы</dt><dd data-work-address>{{ card.work_address or 'Не указан' }}</dd>
 <dt data-origin {% if not card|route_url %}hidden{% endif %}>От ЖК «Красногорский»</dt>
 <dd data-route {% if not card|route_url %}hidden{% endif %}><strong class="commute" data-distance>{{ distance(card) }}</strong> <a href="{{ card|route_url }}" target="_blank" rel="noopener noreferrer">Маршрут в Яндекс Картах ↗</a><small>Оценка по метро и МЦД. Учтено 15 мин пешком до Нахабино. Расписание и пробки не учитываются.</small></dd>
-<dt>Формат работы</dt><dd data-work-format>{{ (card.work_format or '')|trim or (card.inferred_format ~ ' · по описанию' if card.inferred_format else 'Не указан') }}</dd>
+<dt>Формат работы</dt><dd data-work-format>{{ (card.work_format or '')|trim or ('Удалённо · по выдаче HH' if card.remote_hit else '') or (card.inferred_format ~ ' · по описанию' if card.inferred_format else 'Не указан') }}</dd>
 {% if card.experience %}<dt>Опыт</dt><dd>{{ card.experience }}</dd>{% endif %}
 <dt>Публикация</dt><dd>{{ card.published_at|local }}</dd><dt>Первое обнаружение</dt><dd>{{ card.first_seen_at|local }}</dd><dt>Последнее обнаружение</dt><dd>{{ card.last_seen_at|local }}</dd><dt>Проверка статуса</dt><dd>{{ card.last_checked_at|local }}{% if card.status_reason %} · {{ card.status_reason }}{% endif %}</dd></dl>
 {% if description_parts %}<div class="vacancy-description"><div class="inline description-actions"><h2>{{ 'Описание вакансии' if card.description else 'Фрагмент описания' }}</h2>

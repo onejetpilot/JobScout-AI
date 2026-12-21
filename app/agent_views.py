@@ -62,7 +62,7 @@ def register(app, page, form, go, profiles):
                     query(conn, "SELECT pg_advisory_xact_lock(624015581)")
                     changed = query(conn, """
                         UPDATE search_runs r SET status='QUEUED',finished_at=NULL,error_summary=NULL
-                        WHERE r.id=:id AND r.adapter='hh_browser_search' AND r.browser_cursor->>'scope'='title-region-v1'
+                        WHERE r.id=:id AND r.adapter='hh_browser_search' AND r.browser_cursor->>'scope'='moscow-remote-v2'
                           AND r.status IN ('BLOCKED','RETRY','INTERRUPTED','STOPPED','ERROR','UNAVAILABLE')
                           AND NOT EXISTS (SELECT 1 FROM search_runs s WHERE s.adapter='hh_browser_search'
                                AND (s.browser_retry_at>now() OR s.status IN ('QUEUED','RUNNING')))

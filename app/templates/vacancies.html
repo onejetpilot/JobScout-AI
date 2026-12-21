@@ -8,14 +8,12 @@
 {% if search_run %}<p class="inline"><span>Результаты запуска №{{ search_run }}</span><a href="{{ path }}?reset=1">Показать все вакансии</a></p>{% endif %}
 <section class="search-panel"><form method="get" action="{{ path }}">{% if search_run %}<input type="hidden" name="run" value="{{ search_run }}">{% endif %}<div class="search-row">
 <label class="search-label"><span>Поиск вакансий</span><input name="q" value="{{ filters.get('q','') }}" placeholder="Название, компания или адрес"></label><button class="primary">Найти</button></div>
-<details {% if filters.get('commute') or filters.get('profile') or filters.get('work_format') or filters.get('status') or filters.get('stage') or filters.get('age') or filters.get('salary') or filters.get('territory') or filters.get('hidden') or filters.get('sort','new') != 'new' %}open{% endif %}><summary>Фильтры и сортировка</summary><div class="filters">
+<details {% if filters.get('commute') or filters.get('profile') or filters.get('work_format') or filters.get('status') or filters.get('stage') or filters.get('age') or filters.get('salary') or filters.get('hidden') or filters.get('sort','new') != 'new' %}open{% endif %}><summary>Фильтры и сортировка</summary><div class="filters">
 <label>Направление<select name="profile"><option value="">Все</option>{% for p in profiles %}<option value="{{ p.id }}" {% if filters.get('profile') == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}<option value="none" {% if filters.get('profile') == 'none' %}selected{% endif %}>Без направления</option></select></label>
 <label>Формат работы<select name="work_format"><option value="">Все форматы</option>
 {% for key, name in work_formats.items() %}<option value="{{ key }}" {% if filters.get('work_format') == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
 <option value="unknown" {% if filters.get('work_format') == 'unknown' %}selected{% endif %}>Не указан</option></select></label>
-<label>Город или регион<select name="territory"><option value="">Все регионы</option>
-{% if filters.get('territory') and filters.get('territory') not in territories %}<option selected>{{ filters.get('territory') }}</option>{% endif %}
-{% for region in territories %}<option value="{{ region }}" {% if filters.get('territory') == region %}selected{% endif %}>{{ region }}</option>{% endfor %}</select></label>
+
 <label>Доступность<select name="status"><option value="">Все статусы</option>{% for key,label in statuses.items() %}<option value="{{ key }}" {% if filters.get('status') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label>Этап<select name="stage"><option value="">{{ 'Без пропущенных' if path == '/vacancies' and filters.get('hidden') != 'yes' else 'Все этапы' }}</option>{% if path == '/vacancies' %}<option value="ALL" {% if filters.get('stage') == 'ALL' %}selected{% endif %}>Все, включая пропущенные</option>{% endif %}{% for key,label in stages.items() %}<option value="{{ key }}" {% if filters.get('stage') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label>Возраст<select name="age"><option value="">Любой</option><option value="week" {% if filters.get('age') == 'week' %}selected{% endif %}>Добавлены за 7 дней</option><option value="stale" {% if filters.get('age') == 'stale' %}selected{% endif %}>Старше 30 дней</option><option value="unknown" {% if filters.get('age') == 'unknown' %}selected{% endif %}>Неизвестен</option></select></label>
@@ -50,7 +48,7 @@
 <td><a href="/vacancies/{{ v.id }}?nav={{ nav }}"><strong>{{ v.title or 'Вакансия №' ~ v.external_id }}</strong></a>
 <small>{{ 'Опубликована' if v.published_at else 'Добавлена' }} {{ ((v.published_at or v.first_seen_at)|local)[:10] }} · <a data-jobscout-hh href="{{ v.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH ↗</a></small>
 {% if v.notes %}<small>{{ v.notes|truncate(95) }}</small>{% endif %}</td>
-<td>{{ v.employer_name or '—' }}<small>{{ v.area or 'Город не указан' }}</small><small class="commute" data-distance>{{ distance(v) }}</small><small data-work-address>{{ v.work_address or '' }}</small><small data-work-format>{{ (v.work_format or '')|trim or (v.inferred_format ~ ' · по описанию' if v.inferred_format else '') }}</small></td>
+<td>{{ v.employer_name or '—' }}<small>{{ v.area or 'Город не указан' }}</small><small class="commute" data-distance>{{ distance(v) }}</small><small data-work-address>{{ v.work_address or '' }}</small><small data-work-format>{{ (v.work_format or '')|trim or ('Удалённо · по выдаче HH' if v.remote_hit else '') or (v.inferred_format ~ ' · по описанию' if v.inferred_format else '') }}</small></td>
 <td>{% if v|pay_label %}<strong>{{ v|pay_label }}</strong>
 {% if v.salary_gross is not none %}<small>{{ 'До налогов' if v.salary_gross else 'На руки' }}</small>{% endif %}{% else %}—{% endif %}</td>
 <td><span class="chip {% if v.availability_status=='ACTIVE' %}chip-green{% endif %}">{{ statuses[v.availability_status] }}</span>

@@ -248,11 +248,11 @@ def test_search_resumes_and_uses_every_saved_query(db_client, monkeypatch):
             VALUES ('hh_browser_search','RUNNING',CAST(:json AS jsonb)) RETURNING id
             """,json=encode(cursor))["id"]
     with engine.connect() as c:
-        for expected_pages in range(1,17):
+        for expected_pages in range(1,33):
             run=one(c,"SELECT * FROM search_runs WHERE id=:id",id=ident)
             totals=agent_jobs.search_live(c,run,[1])
             assert totals["pages"]==expected_pages
-    assert totals["finished_queries"]==8 and totals["found"]==2 and totals["new"]==2
+    assert totals["finished_queries"]==16 and totals["found"]==2 and totals["new"]==2
     assert totals["audit_mismatches"] == 0 and totals["audit_unknown"] == 0
     with engine.begin() as c:
         assert query(c,"SELECT count(*) FROM browser_search_hits WHERE run_id=:id",id=ident).scalar()==2
@@ -275,7 +275,43 @@ def test_moscow_and_region_uses_both_area_ids():
     assert params["area"] == ["1", "2019"]
     assert params["text"] == ["NAME:(SQL)"] and params["search_field"] == ["name"]
     assert "work_format" not in params
-    assert "area" not in parse_qs(urlsplit(search_url("SQL", {"region": ""})).query)
+    remote = parse_qs(urlsplit(search_url("SQL", {"area_id":"2"}, remote=True)).query)
+    assert "area" not in remote and remote["work_format"] == ["REMOTE"]
+    assert parse_qs(urlsplit(search_url("SQL", {"area_id":"2"})).query)["area"] == ["1","2019"]
+
+
+@pytest.mark.parametrize("city,region,fmt,expected", [
+    ("Москва", None, "В офисе", False), ("Химки", None, "Гибрид", False),
+    ("деревня", "Московская область", None, False),
+    ("Казань", None, "Удалённо или гибрид", False),
+    ("Омск", None, "Гибрид", True), ("Тула", None, "На месте работодателя", True),
+    (None, None, None, False),
+])
+def test_geography(city,region,fmt,expected):
+    from app.geography import outside_scope
+    assert outside_scope(dict(area=city,area_region=region,work_format=fmt)) is expected
+
+
+def test_prune_after_enrichment(db_client):
+    from app.agent_jobs import store_page, audit_page
+    from app.geography import outside_scope
+    assert not outside_scope(dict(area="Омск", description="Возможность удаленной работы."))
+    assert not outside_scope(dict(area="Омск", description="Возможен удаленный или гибридный формат работы"))
+    assert outside_scope(dict(area="Омск", description="Только частично удаленная работа"))
+    assert outside_scope(dict(area="Омск", description="Удалённый и гибридный формат работы не рассматриваем"))
+    assert outside_scope(dict(area="Омск", description="Удаленка не рассматривается."))
+    with engine.begin() as c:
+        run = one(c,"INSERT INTO search_runs(adapter,status) VALUES ('hh_browser_search','OK') RETURNING id")["id"]
+        ids = [str(uuid4().int % 10**17) for _ in range(2)]
+        links = {key: f"https://hh.ru/vacancy/{key}" for key in ids}
+        assert store_page(c,run,1,links)["new"] == 2
+        audit_page(c,run,0,links,2,{},True)
+        assert not store_page(c,run,1,{ids[1]:links[ids[1]]},remote=True)["new"]
+        cards = [dict(external_id=k,canonical_url=u,area="Казань",title="Аналитик",description="Данные") for k,u in links.items()]
+        assert ingest(c,"hh_browser",str(uuid4()),cards,[])["excluded"] == 1
+        for table in ("vacancies","browser_search_hits","browser_query_hits"):
+            assert query(c,f"SELECT external_id FROM {table} WHERE external_id=ANY(:ids)",ids=ids).scalars().all() == ids[1:]
+        c.rollback()
 
 
 def test_known_cards_are_not_rechecked(db_client):

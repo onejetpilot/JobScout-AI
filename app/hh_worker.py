@@ -187,7 +187,7 @@ def save_check(conn, started, *, availability=None, details=None, status="READY"
                     return
                 if details and not started["status_only"]:
                     card = dict(details, external_id=external_id, canonical_url=active["canonical_url"])
-                    ingest(conn, "hh_browser", digest(card), [card], [])
+                    ingest(conn, "hh_browser", digest([active["id"],card]), [card], [])
                     active = one(conn, "SELECT id FROM vacancies WHERE external_id=:external", external=external_id)
                 if active and availability in ("ACTIVE", "ARCHIVED"):
                     query(conn, """

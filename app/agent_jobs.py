@@ -12,8 +12,10 @@ from app.talent import preferences, set_preference
 
 
 def query_plan(profiles):
-    return [{"profile": profile["id"], "phrase": phrase, "url": search_url(phrase, profile["filters"])}
-            for profile in profiles for phrase in dict.fromkeys(profile["queries"]) if phrase.strip()]
+    return [{"profile": profile["id"], "phrase": phrase, "remote": remote,
+             "url": search_url(phrase, profile["filters"], remote)}
+            for profile in profiles for phrase in dict.fromkeys(profile["queries"]) if phrase.strip()
+            for remote in (False, True)]
 
 
 def page_signature(url):
@@ -45,7 +47,7 @@ def audit_totals(saved):
     }
 
 
-def store_page(conn, run_id, profile_id, links):
+def store_page(conn, run_id, profile_id, links, remote=False):
     ids = list(links)
     if not ids:
         return {"found": 0,"new": 0,"updated": 0,"skipped": 0}
@@ -69,9 +71,12 @@ def store_page(conn, run_id, profile_id, links):
         SELECT external_id FROM vacancy_publications WHERE external_id=ANY(:ids)
         """, ids=ids)}
     cards = [{"external_id": key, "canonical_url": url} for key,url in links.items() if key not in known]
-    result = ingest(conn, "hh_browser_search", digest([profile_id,cards]), cards, [], selected=(profile_id,)) if cards else {
+    result = ingest(conn, "hh_browser_search", digest([run_id,profile_id,cards]), cards, [], selected=(profile_id,)) if cards else {
         "new": 0, "updated": 0,
     }
+    if remote:
+        query(conn, """UPDATE vacancies SET remote_hit=true
+                       WHERE external_id=ANY(:ids) AND NOT remote_hit""", ids=ids)
     return {"found": found,"new": result["new"],"updated": result["updated"],
             "skipped": max(0, found-result["new"]-result["updated"]), "rechecks": 0}
 
@@ -84,7 +89,7 @@ def search_live(conn, run, selected):
         profiles = rows(conn, "SELECT * FROM search_profiles WHERE enabled ORDER BY id")
         if selected is not None:
             profiles = [p for p in profiles if p["id"] in selected]
-        saved = {"plan": query_plan(profiles), "index": 0, "visited": [], "url": None, "scope": "title-region-v1"}
+        saved = {"plan": query_plan(profiles), "index": 0, "visited": [], "url": None, "scope": "moscow-remote-v2"}
     conn.commit()
     plan = saved["plan"]
     if "audit" not in saved:
@@ -115,7 +120,7 @@ def search_live(conn, run, selected):
             current = one(conn, "SELECT status FROM search_runs WHERE id=:id FOR UPDATE", id=run["id"])
             if current["status"] != "RUNNING":
                 return totals
-            for key, value in store_page(conn, run["id"], item["profile"], links).items():
+            for key, value in store_page(conn, run["id"], item["profile"], links, item.get("remote", False)).items():
                 totals[key] += value
             audit_page(conn, run["id"], saved["index"], links, reported, saved, not next_url)
             if links or reported == 0:

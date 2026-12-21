@@ -392,17 +392,14 @@ def filter_vacancies(params, archive=False, applications=False):
             WHERE hit.run_id=:run AND p.vacancy_id=v.id
         )""")
         values["run"] = int(run_id)
-    territory = str(params.get("territory", "")).strip()[:250]
     work_format = params.get("work_format", "")
-    effective = "coalesce(nullif(trim(replace(v.work_format,chr(160),' ')),''),v.inferred_format)"
+    effective = """coalesce(nullif(trim(replace(v.work_format,chr(160),' ')),''),
+                  CASE WHEN v.remote_hit THEN 'Удалённо' ELSE v.inferred_format END)"""
     if work_format in FORMAT_PATTERNS:
         clauses.append(effective + " ~* :format_pattern")
         values["format_pattern"] = FORMAT_PATTERNS[work_format]
     elif work_format == "unknown":
         clauses.append(effective + " IS NULL")
-    if territory:
-        clauses.append("(lower(v.area)=lower(:territory) OR lower(v.area_region)=lower(:territory))")
-        values["territory"] = territory
     if params.get("q"):
         clauses.append("concat_ws(' ',v.title,v.employer_name,v.area,v.work_address,v.description) ILIKE :search")
         values["search"] = f"%{params['q'][:200]}%"
@@ -494,7 +491,7 @@ def vacancy_list(request: Request):
             return go(path + "?" + urlencode(saved))
         if any(k not in ("page",) for k in params):
             set_preference(conn, key, {k: v[:200] for k, v in params.items()
-                                      if k in ("q","profile","stage","status","age","salary","sort","hidden","territory","compare","work_format","commute") and v})
+                                      if k in ("q","profile","stage","status","age","salary","sort","hidden","compare","work_format","commute") and v})
         contacts = rows(conn, """
             SELECT a.next_contact_at,a.interview_step,v.title,v.id FROM applications a
             JOIN vacancies v ON v.id=a.vacancy_id WHERE a.next_contact_at IS NOT NULL
@@ -516,12 +513,6 @@ def vacancy_list(request: Request):
                                ids=[card["id"] for card in cards])} if cards else {}
         resume_names = {v["id"]:v["name"] for v in active_versions(conn)}
         available_profiles = profiles(conn)
-        territories = rows(conn, """
-            SELECT area AS name FROM vacancies WHERE nullif(trim(area),'') IS NOT NULL
-            UNION
-            SELECT area_region AS name FROM vacancies WHERE nullif(trim(area_region),'') IS NOT NULL
-            ORDER BY name
-            """)
     title = "Архив" if archive else "Отклики" if applications else "Вакансии"
     filters = {k: v for k, v in params.items() if k != "page"}
     nav = navigation.remember(ids, path, filters) if cards else ""
@@ -529,7 +520,7 @@ def vacancy_list(request: Request):
                 nav=nav,
                 filters=filters, query=urlencode(filters), number=number, has_next=len(cards) > 30, path=path,
                 exports=True, contacts=contacts, search_run=values.get("run"), resume_names=resume_names,
-                territories=[item["name"] for item in territories], work_formats=FORMAT_LABELS)
+                work_formats=FORMAT_LABELS)
 
 
 def vacancy(conn, vacancy_id, lock=False):
@@ -762,7 +753,9 @@ async def open_card(request: Request):
                 delete_denied(conn, existing["id"], ext)
                 return {"deleted": True}
             if not archive_only:
-                result = ingest(conn,"hh_open",digest(card),[card],[])
+                result = ingest(conn,"hh_open",digest([existing["id"],card]),[card],[])
+                if result.get("excluded"):
+                    return {"deleted": True}
                 if result["duplicate"] and ("salary_from" in fields or "salary_to" in fields):
                     record = vacancy(conn, existing["id"], lock=True)
                     update_card(conn, record, {k:v for k,v in fields.items() if k.startswith("salary_") or k=="currency"},
@@ -878,19 +871,8 @@ async def edit_profile(request: Request, profile_id: int):
     def lines(key):
         return [line.strip()[:200] for line in data.get(key, "").splitlines() if line.strip()][:60]
     cfg = {"exclusions": lines("exclusions")}
-    cfg |= {name: data.get(name, "")[:100] for name in ("region", "area_id", "salary", "experience")}
-    if "region_preset" in data:
-        chosen = data.get("region_preset", "")
-        valid = ("", "Москва", "Московская область", "Москва и Московская область", "custom")
-        if chosen not in valid:
-            raise ValueError("region")
-        if chosen == "custom":
-            if not re.fullmatch(r"[0-9]+(?:[ ,]+[0-9]+)*", cfg["area_id"].strip()):
-                raise ValueError("area")
-            cfg["region"] = "Другой регион HH"
-        else:
-            cfg["region"], cfg["area_id"] = chosen, ""
-    cfg |= {key: key in data for key in ("remote", "include_no_salary")}
+    cfg |= {name: data.get(name, "")[:100] for name in ("salary", "experience")}
+    cfg["include_no_salary"] = "include_no_salary" in data
     cfg["days"] = min(30, max(1, int(data.get("days", 7))))
     def save():
         with engine.begin() as conn:

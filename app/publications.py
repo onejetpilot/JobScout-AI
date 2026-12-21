@@ -125,7 +125,7 @@ def replace_publication(conn, current, card):
     query(conn, "UPDATE vacancy_publications SET retired_at=now() WHERE external_id=:id",
           id=current["external_id"])
     return one(conn, """
-        UPDATE vacancies SET external_id=:external, canonical_url=:url, availability_status='UNKNOWN',
+        UPDATE vacancies SET external_id=:external, canonical_url=:url, availability_status='UNKNOWN',remote_hit=false,
             archived_at=NULL, last_checked_at=NULL, status_observed_at=now(),
             status_reason='Позиция переопубликована на HH', updated_at=now()
         WHERE id=:id RETURNING *

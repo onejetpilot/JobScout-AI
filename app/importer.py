@@ -1,5 +1,6 @@
 from app.db import digest, encode, one, query, rows
 from app.hybrid import match_title
+from app.geography import outside_scope
 from app.work_format import infer
 from app.distance import estimate, point
 from app.commute import minutes
@@ -51,6 +52,8 @@ def update_card(conn, current, values, manual=False, republished=False, refresh_
         if not manual and (patch["published_at"] is None or not republished and current["published_at"]
                            and patch["published_at"] < current["published_at"]):
             patch.pop("published_at")
+    if "area" in patch and patch["area"] != current["area"] and "area_region" not in patch:
+        patch["area_region"] = None
     if manual:
         fields.update(patch)
     if "work_address" in fields and not manual:
@@ -98,6 +101,16 @@ def delete_denied(conn, vacancy_id, external_id):
     return True
 
 
+def remove_outside(conn, vacancy):
+    if not outside_scope(vacancy):
+        return False
+    vid = vacancy["id"]
+    for table in ("browser_query_hits", "browser_search_hits"):
+        query(conn, f"""DELETE FROM {table} WHERE external_id IN
+                        (SELECT external_id FROM vacancy_publications WHERE vacancy_id=:id)""", id=vid)
+    return delete_denied(conn, vid, vacancy["external_id"])
+
+
 def ingest(conn, adapter, key, cards, pending, selected=()):
     counts = dict(processed=0, new=0, updated=0, unchanged=0, pending=0, duplicate=0, errors=0, merged=0)
     query(conn, "SELECT pg_advisory_xact_lock(:key)", key=624015579)
@@ -126,6 +139,10 @@ def ingest(conn, adapter, key, cards, pending, selected=()):
             if republished:
                 old = replace_publication(conn, old, card)
             vacancy = old if alias and not republished else update_card(conn, old, card, republished=republished, refresh_description=adapter in ("hh_browser", "hh_open"))
+            if (not alias or republished) and (adapter in ("hh_browser", "hh_open") or
+                    card.get("description") or card.get("work_format")) and remove_outside(conn, vacancy):
+                counts["excluded"] = counts.get("excluded", 0) + 1
+                continue
             if (created or republished) and adapter not in ("hh_browser", "hh_open"):
                 query(conn, """
                     INSERT INTO hh_detail_fetches(vacancy_id,external_id,status,attempts,next_retry_at,initial_load)
