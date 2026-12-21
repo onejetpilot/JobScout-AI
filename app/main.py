@@ -381,6 +381,8 @@ def filter_vacancies(params, archive=False, applications=False):
         clauses.append("v.availability_status IN ('ARCHIVED','UNAVAILABLE')")
     elif not applications and params.get("status") != "UNAVAILABLE":
         clauses.append("v.availability_status <> 'UNAVAILABLE'")
+        if params.get("status") != "ARCHIVED":
+            clauses.append("v.availability_status <> 'ARCHIVED'")
     if applications:
         clauses.append("(a.stage <> 'NEW' OR a.favorite)")
     elif not archive and not params.get("stage") and params.get("hidden") != "yes":
@@ -734,7 +736,7 @@ async def open_card(request: Request):
     denied = (data.get("state") == "UNAVAILABLE" and not data.get("html")
               and data.get("denial") == "Вам недоступна эта вакансия.")
     archive_only = (data.get("state") == "ARCHIVED" and not data.get("html")
-                    and data.get("archive_marker") == "vacancy-archived")
+                    and data.get("archive_marker") in ("vacancy-archived", "vacancy-restricted"))
     if not link or (not denied and not archive_only and not data.get("html")):
         raise HTTPException(400, "Нужна открытая вакансия HH.")
     ext, url = link
@@ -766,7 +768,8 @@ async def open_card(request: Request):
                    last_checked_at=now(),status_observed_at=now(),status_reason=:reason,
                    archived_at=CASE WHEN :state<>'ACTIVE' THEN coalesce(archived_at,now()) END
                    WHERE external_id=:ext AND source_platform='hh'""",state=state,ext=ext,
-                  reason="Открыто в браузере")
+                  reason="HH ограничил доступ к вакансии" if archive_only and data.get("archive_marker") == "vacancy-restricted"
+                  else "Открыто в браузере")
             current = one(conn,"""SELECT v.id,v.work_format,v.work_address,v.inferred_format,v.availability_status,
                 v.work_lat,v.work_lng,v.distance_km,v.distance_station,v.commute_minutes
                 FROM vacancy_publications p JOIN vacancies v ON v.id=p.vacancy_id WHERE p.external_id=:ext""",ext=ext)

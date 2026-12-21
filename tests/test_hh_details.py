@@ -196,6 +196,25 @@ def test_browser_stops_at_challenge_and_missing_page(tmp_path, monkeypatch):
             browser_agent.read_page(page, "https://outside.invalid", demo=True)
         
 
+def test_restricted_vacancy_in_extension_and_worker(tmp_path):
+    from pathlib import Path
+    from app import browser_agent
+
+    script = Path("app/static/hh-extension/worker.js").read_text("utf8").split("async function openAndSave")[0]
+    body = "<h1>У вас нет доступа к этой вакансии</h1><p>Работодатель ограничил доступ к вакансии</p>"
+    with browser_agent.browser_session(tmp_path / "restricted", demo=True) as context:
+        page = context.pages[0]
+        page.route("https://hh.ru/vacancy/*", lambda route: route.fulfill(
+            status=403,content_type="text/html; charset=utf-8",
+            body=body if route.request.url.endswith("/123") else "<h1>Эта страница доступна не всем</h1>"))
+        assert browser_agent.read_card(page,"123")==("ARCHIVED",{})
+        assert page.evaluate(script + '\ncapture("123")') == {"state":"ARCHIVED","archive_marker":"vacancy-restricted"}
+        with pytest.raises(HhDetailError) as error:
+            browser_agent.read_card(page,"124")
+        assert error.value.status=="BLOCKED"
+        assert (page.evaluate(script + '\ncapture("124")') or {}).get("state") != "ARCHIVED"
+
+
 def test_browser_follows_visible_next_page(tmp_path, monkeypatch):
     from app import browser_agent
     monkeypatch.setitem(browser_agent.DEMO_PAGES, "/search/vacancy",

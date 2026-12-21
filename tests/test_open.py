@@ -122,6 +122,11 @@ def test_opened_card(db_client):
             JOIN hh_detail_fetches f ON f.vacancy_id=v.id WHERE v.external_id=:ext""",ext=ext)
         assert not row["initial_load"] and row["availability_status"] == "ACTIVE" and "PostgreSQL" in row["description"]
     archive = dict(url=url,state="ARCHIVED",archive_marker="vacancy-archived",csrf=data["csrf"])
+    restricted = db_client.post("/api/open-card",data=dict(archive,archive_marker="vacancy-restricted")).json()
+    assert restricted["availability_status"] == "ARCHIVED"
+    marker = f'id="card-{restricted["id"]}"'
+    assert marker not in db_client.get("/vacancies?q=PostgreSQL").text
+    assert marker in db_client.get("/archive?q=PostgreSQL").text
     for _ in range(2):
         assert db_client.post("/api/open-card",data=archive).json()["availability_status"] == "ARCHIVED"
     with engine.connect() as c:

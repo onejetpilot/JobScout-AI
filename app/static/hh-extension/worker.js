@@ -8,6 +8,9 @@ async function capture(id) {
         document.querySelector('[itemprop="description"]:not(meta)');
     if (document.querySelector('input[name="captcha"],iframe[src*="captcha"]') ||
         /captcha|капча/i.test(document.title)) return {error:"HH запросил капчу"};
+    if (same && !desc && /^\s*У\s+вас\s+нет\s+доступа\s+к\s+этой\s+вакансии[.!]?\s*$/im.test(document.body.innerText)) {
+        return {state:"ARCHIVED",archive_marker:"vacancy-restricted"};
+    }
     if (!desc && (same || /^\/(account\/login|login|auth)(\/|$)/.test(location.pathname)) &&
         /^\s*Вам\s+не\s*доступна\s+эта\s+вакансия(?:\.|$)/im.test(document.body.innerText)) {
         return {state:"UNAVAILABLE",denial:"Вам недоступна эта вакансия."};

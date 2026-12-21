@@ -85,6 +85,12 @@ def read_page(page, url, demo=False, *, check_denial=False):
         raise HhDetailError("UNAVAILABLE", "Карточка перенаправила на другой сайт.")
     code = response.status
     path = urlsplit(page.url).path.casefold()
+    if (check_denial and code in (200, 401, 403, 404) and path.rstrip("/") == urlsplit(url).path
+            and not re.search(r"captcha|капча", page.title(), re.I)
+            and not page.locator('input[name="captcha"], iframe[src*="captcha"]').count()
+            and not page.locator('[data-qa="vacancy-description"],[data-qa="vacancy-description-text"],[itemprop="description"]:not(meta)').count()
+            and page.get_by_text(re.compile(r"^У\s+вас\s+нет\s+доступа\s+к\s+этой\s+вакансии[.!]?$", re.I)).first.is_visible()):
+        return "ARCHIVED"
     if (check_denial and code in (200, 401, 403, 404)
             and (path.rstrip("/") == urlsplit(url).path or path.startswith(("/account/login", "/auth/", "/login")))
             and not page.locator('[data-qa="vacancy-description"]').count()
@@ -202,8 +208,9 @@ def read_card(page, external, demo=False, status_only=False):
     if not re.fullmatch(r"[0-9]{1,24}", external):
         raise HhDetailError("UNAVAILABLE", "Некорректный номер вакансии.")
     root = DEMO if demo else "https://hh.ru"
-    if read_page(page, f"{root}/vacancy/{external}", demo, check_denial=True) == "DENIED":
-        return "DENIED", {}
+    outcome = read_page(page, f"{root}/vacancy/{external}", demo, check_denial=True)
+    if outcome in ("ARCHIVED", "DENIED"):
+        return outcome, {}
     if urlsplit(page.url).path.rstrip("/") != f"/vacancy/{external}":
         raise HhDetailError("UNAVAILABLE", "Открылась другая страница HH.")
     if not status_only:

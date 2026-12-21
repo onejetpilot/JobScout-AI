@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobScout AI — открытие вакансий",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Передаёт карточку в локальный JobScout при открытии из приложения.",
   "permissions": [
     "scripting"
