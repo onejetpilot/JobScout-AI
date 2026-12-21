@@ -349,6 +349,9 @@ def register(app, page, form, go, vacancy, profiles, list_sql, filter_vacancies,
                         stage = existing["stage"] if existing else "NEW"
                         query(conn, "INSERT INTO application_events(vacancy_id,details) VALUES (:id,CAST(:details AS jsonb))",
                               id=card["id"], details=encode({"from": stage, "to": stage, flag: True}))
+            back = data.get("back", "")
+            if back.startswith("/vacancies?ui=preview&"):
+                return go(back)
             return go("/recommendations" if action == "analyze" else "/vacancies?reset=1")
         return await run_in_threadpool(save)
 

@@ -1,0 +1,23 @@
+{% set paths = {
+'home':'M3 10 12 3l9 7v10H14v-6h-4v6H3Z',
+'case':'M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM8 6V3h8v3M2 11q10 5 20 0M12 12v3',
+'match':'M10 3q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6',
+'board':'M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1ZM8 9v6m4-6v3m4-3v8',
+'file':'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 4h5',
+'search':'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
+'web':'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM2 9h20M6 6.5h.1m3 0h.1',
+'archive':'M3 4h18v5H3ZM5 9v11h14V9M10 13h4',
+'chart':'M4 3v17h17M9 15V9m5 6V5m5 10v-4',
+'settings':'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+'panel':'M3 4h18v16H3ZM9 4v16','plus':'M12 4v16M4 12h16','download':'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+'moon':'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
+'sun':'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+'filter':'M3 5h18M6 12h12M9 19h6','sort':'M7 20V4L3 8m4-4 4 4m6-4v16l-4-4m4 4 4-4',
+'columns':'M3 4h18v16H3ZM9 4v16m6-16v16','star':'M12 2l3 6.3 7 1-5 5 1.2 7L12 18l-6.2 3.3 1.2-7-5-5 7-1Z',
+'out':'M9 5H4v15h15v-5M13 4h7v7m0-7L10 14','skip':'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 12h8',
+'undo':'m9 5-6 6 6 6m-6-6h11q6 0 6 7','left':'m15 6-6 6 6 6','right':'m9 6 6 6-6 6','down':'m6 9 6 6 6-6',
+'close':'M5 5l14 14M5 19 19 5','list':'M4 5h16M4 12h16M4 19h16',
+'clock':'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2','check':'m4 12 5 5L20 6',
+'more':'M5 12h.1m6.9 0h.1m6.9 0h.1'
+} %}
+{% macro icon(key) -%}<svg class="icon i-{{ key }}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="{{ paths[key] }}"/></svg>{%- endmacro %}

@@ -1,0 +1,62 @@
+{% if cards %}
+<div id="results" class="vacancy-results" tabindex="0" aria-label="Результаты поиска">
+<table aria-label="Список вакансий">
+<thead><tr>
+<th data-col="pick"><input type="checkbox" id="all" aria-label="Выбрать всю страницу"></th>
+<th data-col="title">Вакансия</th><th data-col="company">Компания</th>
+<th data-col="pay"><button type="button" data-sort="salary">Зарплата {{ icon('down' if sort=='salary' else 'sort') }}</button></th>
+<th data-col="status">Статус</th>
+{% for key,name in resume_names.items() %}<th data-col="score-{{ key }}" class="score">{{ name }}</th>{% endfor %}
+<th data-col="actions">Действия</th>
+</tr></thead>
+<tbody>{% for v in cards %}
+{% set best=matches_by_id.get(v.id) %}
+{% set saved=v.favorite %}
+{% set skipped=v.stage=='SKIPPED' %}
+{% set company=v.employer_name or '' %}
+{% set fmt=(v.work_format or '')|trim or ('Удалённо' if v.remote_hit else v.inferred_format or '') %}
+<tr id="card-{{ v.id }}">
+<td><input class="card-select" form="bulk" type="checkbox" name="ids" value="{{ v.id }}" aria-label="Выбрать вакансию {{ v.external_id }}"></td>
+<td><div class="position"><form method="post" action="/vacancies/{{ v.id }}/application">
+{{ token() }}<input type="hidden" name="view" value="list"><input type="hidden" name="back" value="{{ back }}#card-{{ v.id }}">
+{% set favlabel='Убрать из избранного' if saved else 'В избранное' %}
+<button name="favorite" value="{{ 'no' if saved else 'yes' }}" title="{{ favlabel }}" aria-label="{{ favlabel }}" aria-pressed="{{ 'true' if saved else 'false' }}" class="only fav">{{ icon('star') }}</button></form>
+<div><a class="job" href="/vacancies/{{ v.id }}?nav={{ nav }}" title="{{ v.title or '' }}">{{ v.title or 'Вакансия №' ~ v.external_id }}</a>
+<small title="{{ 'Опубликована' if v.published_at else 'Добавлена' }} · {{ v.profile_names|join(', ') or 'Без направления' }}">{{ ((v.published_at or v.first_seen_at)|local)[:10] }}{% if fmt %} · <span data-work-format>{{ fmt }}</span>{% endif %}</small>
+{% if v.notes %}<small title="{{ v.notes }}">{{ v.notes }}</small>{% endif %}</div></div></td>
+<td><div class="company">{% if company %}<span class="avatar tone-{{ company|length % 5 }}" aria-hidden="true">{{ company|replace('ООО ','')|replace('АО ','')|replace('«','')|trim|first|upper }}</span>{% endif %}
+<div><span title="{{ company }}">{{ company or '—' }}</span><small title="{{ v.area or '' }} · {{ v.work_address or '' }} {{ distance(v) }}">{{ v.area|city_label or 'Город не указан' }}{% if v.commute_minutes %} · <span data-distance>≈ {{ v.commute_minutes }} мин</span>{% endif %}</small></div></div></td>
+<td>{% set pay=v|pay_label %}<span class="pay" title="{{ pay }}">{{ pay|replace(' за месяц','') or '—' }}</span>
+{% if pay %}<small>{{ 'В месяц' if ' за месяц' in pay else '' }}{% if v.salary_gross is not none %}{{ ' · ' if ' за месяц' in pay else '' }}{{ 'до налогов' if v.salary_gross else 'на руки' }}{% endif %}</small>{% endif %}</td>
+<td><span class="status {{ v.availability_status }}">{{ statuses[v.availability_status] }}</span>
+{% if v.stage and v.stage!='NEW' %}<small title="{{ stages[v.stage] }}">{{ stages[v.stage] }}</small>{% elif v.completeness!='full' %}<small>{{ 'Фрагмент' if v.completeness=='partial' else 'Нет описания' }}</small>{% endif %}</td>
+{% for key in resume_names %}
+{% set match=best.scores.get(key) if best else none %}
+<td class="score">{% if match and match.score is not none %}{% set value=match.score|round|int %}
+<span class="rating {{ 'high' if value>=70 else 'mid' if value>=50 else 'low' }}" title="{{ match.source }} · {{ value }} из 100">{{ value }}<progress value="{{ value }}" max="100" aria-label="{{ resume_names[key] }}"></progress></span>
+{% else %}<span class="muted" title="Оценки пока нет">—</span>{% endif %}</td>
+{% endfor %}
+<td><div class="actions">
+<a class="only" aria-label="Открыть на HH" data-jobscout-hh href="{{ v.canonical_url }}" target="_blank" rel="noopener noreferrer" title="Открыть на HH">{{ icon('out') }}</a>
+<form method="post" action="/vacancies/{{ v.id }}/analyze">{{ token() }}<input type="hidden" name="back" value="{{ back }}#card-{{ v.id }}">
+{% set action='Убрать из сравнения' if v.compare_selected else 'Сравнить с резюме' %}
+<button class="only compare" name="action" value="{{ 'remove' if v.compare_selected else 'add' }}" title="{{ action }}" aria-label="{{ action }}" aria-pressed="{{ 'true' if v.compare_selected else 'false' }}">{{ icon('match') }}</button></form>
+{% if not v.stage or v.stage in ('NEW','SKIPPED') %}
+<form method="post" class="skip-action" action="/vacancies/{{ v.id }}/application">{{ token() }}
+<input type="hidden" name="quick" value="skip"><input type="hidden" name="view" value="list">
+<input type="hidden" name="stage" value="{{ 'NEW' if skipped else 'SKIPPED' }}"><input type="hidden" name="back" value="{{ back }}">
+{% set decision='Вернуть в новые' if skipped else 'Не откликаться' %}
+<button class="only" title="{{ decision }}" aria-label="{{ decision }}">{{ icon('undo' if skipped else 'skip') }}</button></form>
+{% endif %}
+<button class="only info" type="button" title="Подробности строки" aria-label="Подробности строки" aria-expanded="false">{{ icon('more') }}</button>
+</div>
+<template><dl>{% for name,value in [('Направление',v.profile_names|join(', ')),('Адрес',v.work_address),('В пути',distance(v)),('Формат',fmt),('Этап',stages.get(v.stage)),('Заметки',v.notes)] %}{% if value %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endif %}{% endfor %}<dt>Номер HH</dt><dd>{{ v.external_id }}</dd></dl></template>
+</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<section id="results" class="empty">{{ icon('search') }}<h2>Нет подходящих вакансий</h2><p>Измените условия поиска или добавьте вакансию вручную.</p><a class="button" href="{{ root }}">Сбросить фильтры</a></section>{% endif %}
+<footer class="pagination" data-count="{{ count() }}"><span>{% if total %}{{ (number-1)*30+1 }}–{{ [number*30,total]|min }} из {{ count() }}{% else %}Нет результатов{% endif %}</span>
+{% if pages>1 %}<nav aria-label="Страницы">
+{% if number>1 %}<a href="?{{ query }}&amp;page={{ number-1 }}" aria-label="Назад">{{ icon('left') }}</a>{% endif %}
+{% for i in range(1,pages+1) %}{% if i==1 or i==pages or (i-number)|abs <= 1 %}<a href="?{{ query }}&amp;page={{ i }}" {% if i==number %}aria-current="page"{% endif %}>{{ i }}</a>{% elif (i-number)|abs==2 %}<span>…</span>{% endif %}{% endfor %}
+{% if number<pages %}<a href="?{{ query }}&amp;page={{ number+1 }}" aria-label="Далее">{{ icon('right') }}</a>{% endif %}
+</nav>{% endif %}</footer>

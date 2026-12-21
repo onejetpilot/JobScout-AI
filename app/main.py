@@ -85,6 +85,13 @@ def pay_label(card):
 templates.env.filters["pay_label"] = pay_label
 
 
+def city_label(value):
+    return re.sub(r"[,\s]+-?\d{1,3}\.\d{3,}[,\s]+-?\d{1,3}\.\d{3,}.*$", "", value or "")
+
+
+templates.env.filters["city_label"] = city_label
+
+
 def new_csrf():
     payload = f"{int(time.time())}.{secrets.token_hex(24)}"
     signature = hmac.new(CSRF_KEY, payload.encode(), hashlib.sha256).hexdigest()
@@ -483,6 +490,9 @@ def vacancy_list(request: Request):
     path = request.url.path
     archive, applications = path == "/archive", path == "/applications"
     params = dict(request.query_params)
+    preview = path == "/vacancies" and params.get("ui") == "preview"
+    if preview:
+        params = {"ui": "preview"} if params.get("reset") == "1" else {"ui": "preview", **params}
     key = "filters:" + path
     with engine.begin() as conn:
         if params.get("reset") == "1":
@@ -491,7 +501,7 @@ def vacancy_list(request: Request):
         saved = preferences(conn, key, {})
         if not params and saved:
             return go(path + "?" + urlencode(saved))
-        if any(k not in ("page",) for k in params):
+        if not preview and any(k not in ("page",) for k in params):
             set_preference(conn, key, {k: v[:200] for k, v in params.items()
                                       if k in ("q","profile","stage","status","age","salary","sort","hidden","compare","work_format","commute") and v})
         contacts = rows(conn, """
@@ -505,6 +515,8 @@ def vacancy_list(request: Request):
         join, order, matches_by_id = features.list_order(conn, params, criteria, values, ORDER)
         ids = query(conn, ID_SQL + join + criteria + f" ORDER BY {order}, v.id DESC",
                     **values).scalars().all()
+        if preview:
+            number = min(number, max(1, (len(ids)+29)//30))
         start = (number-1)*30
         visible = ids[start:start+31]
         cards = rows(conn, LIST_SQL + """
@@ -518,7 +530,8 @@ def vacancy_list(request: Request):
     title = "Архив" if archive else "Отклики" if applications else "Вакансии"
     filters = {k: v for k, v in params.items() if k != "page"}
     nav = navigation.remember(ids, path, filters) if cards else ""
-    return page(request, "vacancies.html", matches_by_id=matches_by_id, title=title, cards=cards[:30], profiles=available_profiles,
+    return page(request, "preview.html" if preview else "vacancies.html", total=len(ids),
+                matches_by_id=matches_by_id, title=title, cards=cards[:30], profiles=available_profiles,
                 nav=nav,
                 filters=filters, query=urlencode(filters), number=number, has_next=len(cards) > 30, path=path,
                 exports=True, contacts=contacts, search_run=values.get("run"), resume_names=resume_names,
