@@ -42,7 +42,7 @@ def register(app, page, form, go, profiles):
                 if action == "save":
                     set_preference(conn, "hh_browser_options", {
                         "schedule": data.get("schedule") == "yes" and settings.hh_browser_allowed,
-                        "profiles": [int(p) for p in data.getlist("profile") if p in ("1","2")],
+                        "profiles": [p["id"] for p in profiles(conn) if str(p["id"]) in data.getlist("profile")],
                         "interval": min(1440, max(30, int(data.get("interval", 60)))),
                         "auto_analysis": data.get("auto_analysis") == "yes",
                         "auto_details": data.get("auto_details") == "yes",

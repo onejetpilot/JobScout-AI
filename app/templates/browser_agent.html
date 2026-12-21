@@ -13,7 +13,7 @@
 <button name="action" value="stop">Остановить</button></form>
 <small>Поиск идёт по одной странице без ожидания описаний. {% if config.get('auto_details') %}Фоновая загрузка карточек начнётся после поиска.{% else %}Карточки заполняются при открытии через расширение JobScout.{% endif %}</small></section>
 <section><details><summary>Профили, расписание и анализ</summary><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
-<div class="inline">{% for p in profiles %}<label class="check"><input type="checkbox" name="profile" value="{{ p.id }}" {% if p.id in config.get('profiles',[1,2]) %}checked{% endif %}>{{ p.name }}</label>{% endfor %}</div>
+<div class="inline">{% for p in profiles %}<label class="check"><input type="checkbox" name="profile" value="{{ p.id }}" {% if 'profiles' not in config or p.id in config.profiles %}checked{% endif %}>{{ p.name }}</label>{% endfor %}</div>
 <div class="filters"><label>Интервал, минут<input name="interval" type="number" min="30" max="1440" value="{{ config.get('interval',60) }}"></label>
 </div>
 <label class="check"><input type="checkbox" name="schedule" value="yes" {% if config.get('schedule') %}checked{% endif %} {% if not live %}disabled{% endif %}> Поиск по расписанию</label>

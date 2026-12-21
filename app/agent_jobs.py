@@ -57,6 +57,14 @@ def store_page(conn, run_id, profile_id, links):
             """, run=run_id, ids=ids)
     ]
     found = len(new_hits)
+    # A known publication may be found by a different search group.
+    query(conn, """
+        INSERT INTO vacancy_profiles(vacancy_id,profile_id)
+        SELECT DISTINCT p.vacancy_id,:profile FROM vacancy_publications p
+        JOIN vacancies v ON v.id=p.vacancy_id
+        WHERE p.external_id=ANY(:ids) AND p.retired_at IS NULL AND NOT v.classification_confirmed
+        ON CONFLICT DO NOTHING
+        """, ids=ids, profile=profile_id)
     known = {item["external_id"] for item in rows(conn, """
         SELECT external_id FROM vacancy_publications WHERE external_id=ANY(:ids)
         """, ids=ids)}
@@ -73,8 +81,9 @@ def search_live(conn, run, selected):
         raise HhDetailError("BLOCKED", "Для реального HH доступ браузерного агента выключен.")
     saved = run["browser_cursor"]
     if saved is None:
-        profiles = rows(conn, "SELECT * FROM search_profiles WHERE enabled AND id=ANY(:ids) ORDER BY id",
-                        ids=selected)
+        profiles = rows(conn, "SELECT * FROM search_profiles WHERE enabled ORDER BY id")
+        if selected is not None:
+            profiles = [p for p in profiles if p["id"] in selected]
         saved = {"plan": query_plan(profiles), "index": 0, "visited": [], "url": None, "scope": "title-region-v1"}
     conn.commit()
     plan = saved["plan"]
@@ -165,7 +174,7 @@ def tick_agent_search():
                     with TemporaryDirectory(prefix="jobscout-demo-") as profile:
                         result = demo_check(profile)
                 else:
-                    result = search_live(conn, run, config.get("profiles", [1,2]))
+                    result = search_live(conn, run, config.get("profiles"))
                     if result["finished_queries"] < result["total_queries"]:
                         status = "QUEUED"
                     elif result.get("audit_mismatches") or result.get("audit_unknown"):

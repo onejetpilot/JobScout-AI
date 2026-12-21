@@ -5,7 +5,9 @@ from app.db import rows
 from app.talent import active_versions, exact, resume_match_facts
 
 
-ROLES = {1: "Дата-инженер", 2: "Продакт-менеджер"}
+ROLES = {1: "Дата-инженер", 2: "Продакт-менеджер", 3: "Продукты и платформы данных"}
+PRODUCT = re.compile(r"\b(?:product (?:manager|owner)|(?:менеджер|владелец|руководитель) (?:по )?продукт[ау]|владелец платформы)\b")
+DATA = re.compile(r"\b(?:data|bi|dwh|данных|аналитической платформы)\b")
 TITLE_PATTERNS = {
     1: re.compile(r"\b(?:data\s*engineer|дата\s*инженер|инженер (?:по (?:работе с |обработке )?)?(?:данных|данными))\b"),
     2: re.compile(r"\b(?:product\s*manager|продакт\s*менеджер|продуктовый менеджер|менеджер (?:по )?продукт(?:а|ов|у|ам))\b"),
@@ -22,8 +24,12 @@ SKILLS = {
 def direction(card, broad=False):
     if broad:
         ids = card["profiles"]
+        if 3 in ids:
+            return 3
     else:
         title = re.sub(r"[\s‐‑–—_-]+", " ", (card["title"] or "").casefold())
+        if PRODUCT.search(title) and DATA.search(title):
+            return 3
         ids = [key for key, pattern in TITLE_PATTERNS.items() if pattern.search(title)]
     return ids[0] if len(ids) == 1 else None
 

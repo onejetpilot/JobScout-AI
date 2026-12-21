@@ -4,7 +4,7 @@
 <section>
 <div class="section-heading"><h2>Навыки и зарплаты</h2><a href="/profiles">Настроить поиски</a></div>
 <nav class="stage-tabs">
-{% for key,label in [('search','Все поиски · ' ~ searches|length),('title','Должности · ' ~ titles|length),('role','Дата-инженер и продакт-менеджер'),('profile','Направления')] %}
+{% for key,label in [('search','Все поиски · ' ~ searches|length),('title','Должности · ' ~ titles|length),('role','Основные роли'),('profile','Направления')] %}
 <a href="/analytics?scope={{ key }}{{ suffix }}" {% if scope==key %}aria-current="true"{% endif %}>{{ label }}</a>
 {% endfor %}
 </nav>
@@ -26,8 +26,8 @@
 {% for item in titles.values() %}<option value="{{ item.title }}" {% if item.title==title_filter %}selected{% endif %}>{{ item.title }} · {{ item.cards|length }}</option>{% endfor %}
 </select></label><div class="inline"><button class="primary">Показать навыки и зарплаты</button><small id="title-count" role="status"></small></div>
 </form>
-{% elif scope=='profile' %}<p>По принадлежности к одному поисковому направлению. Вакансии с пересечением направлений исключены.</p>
-{% else %}<p>Две основные роли по названиям на русском и английском. Остальные доступны на вкладке «Должности».</p>{% endif %}
+{% elif scope=='profile' %}<p>Вакансии группы «Продукты и платформы данных» учитываются отдельно. Пересечения двух остальных направлений исключены.</p>
+{% else %}<p>Три основные роли по названиям на русском и английском. Остальные доступны на вкладке «Должности».</p>{% endif %}
 </section>
 {% if scope=='search' %}
 <div class="market-columns">
@@ -66,7 +66,7 @@
 {% for gap in gaps %}<span class="chip">{{ gap.skill }} · {{ gap.count }}</span> {% else %}<small>Все частые навыки указаны.</small>{% endfor %}{% endfor %}{% endif %}
 </section>{% endfor %}
 </div>
-<section><h2>Собственная база</h2><p>В выборке {{ summary.total }} вакансий. За 7 дней добавлено {{ summary.new }}. Дата публикации неизвестна у {{ summary.unpublished }}, зарплата отсутствует у {{ summary.no_salary }}.</p><div class="form-grid"><div><h3>Доступность</h3><ul>{% for s in distribution %}<li>{{ statuses[s.availability_status] }} · {{ s.count }}</li>{% endfor %}</ul></div><div><h3>Направления</h3><ul>{% for p in profiles %}<li>{{ p.name }} · {{ p.count }}</li>{% endfor %}</ul><small>Вакансия может входить в оба направления.</small></div></div></section>
+<section><h2>Собственная база</h2><p>В выборке {{ summary.total }} вакансий. За 7 дней добавлено {{ summary.new }}. Дата публикации неизвестна у {{ summary.unpublished }}, зарплата отсутствует у {{ summary.no_salary }}.</p><div class="form-grid"><div><h3>Доступность</h3><ul>{% for s in distribution %}<li>{{ statuses[s.availability_status] }} · {{ s.count }}</li>{% endfor %}</ul></div><div><h3>Направления</h3><ul>{% for p in profiles %}<li>{{ p.name }} · {{ p.count }}</li>{% endfor %}</ul><small>Вакансия может входить в несколько направлений.</small></div></div></section>
 {% if duplicates %}<section><details><summary>Возможные дубли · {{ duplicates|length }} групп</summary>
 <p>Совпали должность, компания, город и описание. Откройте карточки, чтобы сравнить публикации.</p>
 {% for d in duplicates %}<p>{{ d.title }} · {{ d.employer_name }} · {{ d.area }} {% for id in d.ids %}<a href="/vacancies/{{ id }}">№{{ id }}</a> {% endfor %}</p>{% endfor %}

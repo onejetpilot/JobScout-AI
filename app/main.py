@@ -411,7 +411,7 @@ def filter_vacancies(params, archive=False, applications=False):
         if params.get(param) in valid:
             clauses.append(field + f"=:{param}")
             values[param] = params[param]
-    if params.get("profile") in ("1", "2", "none"):
+    if params.get("profile") == "none" or re.fullmatch(r"[1-9][0-9]{0,8}", str(params.get("profile"))):
         profile = params["profile"]
         if profile == "none":
             clauses.append("NOT EXISTS (SELECT 1 FROM vacancy_profiles p WHERE p.vacancy_id=v.id)")
@@ -621,7 +621,7 @@ async def edit_card(request: Request, vacancy_id: int):
                           external_id=excluded.external_id,status='RETRY',next_retry_at=now(),attempts=0,message=NULL
                           WHERE hh_detail_fetches.status NOT IN ('RUNNING','BLOCKED')""",id=vacancy_id)
             if "classification" in data:
-                desired = {int(p) for p in data.getlist("profile") if p in ("1", "2")}
+                desired = {p["id"] for p in profiles(conn) if str(p["id"]) in data.getlist("profile")}
                 current = {row["profile_id"] for row in rows(conn,
                     "SELECT profile_id FROM vacancy_profiles WHERE vacancy_id=:id", id=vacancy_id)}
                 if desired == current and not data.get("confirm_classification"):
@@ -819,7 +819,6 @@ async def import_items(request: Request):
                 raise ValueError("file extension")
         except ValueError:
             failures.append(f"{Path(upload.filename).name[:100]} · проверьте размер, формат и кодировку.")
-    selected = tuple(int(v) for v in data.getlist("profile") if v in ("1", "2"))
     if data.get("action") == "preview":
         return page(request, "result.html", title="Предпросмотр импорта",
                     preview=[card for *_, cards, pending in parsed for card in cards],
@@ -827,6 +826,7 @@ async def import_items(request: Request):
     def save():
         totals = {"errors": len(failures)}
         with engine.begin() as conn:
+            selected = tuple(p["id"] for p in profiles(conn) if str(p["id"]) in data.getlist("profile"))
             for source, key, cards, pending in parsed:
                 counts = ingest(conn, source, key, cards, pending, selected=selected)
                 for field, value in counts.items():

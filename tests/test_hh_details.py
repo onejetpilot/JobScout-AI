@@ -10,6 +10,33 @@ from app.importer import ingest
 from test_v01 import db_client
 
 
+def test_data_products_group(db_client):
+    from app.agent_jobs import query_plan, store_page
+    from app.market import direction
+    from app.db import rows
+    from app.main import filter_vacancies
+
+    assert filter_vacancies({"profile": "3"})[1]["profile"] == 3
+    assert direction({"profiles": [2, 3]}, broad=True) == 3
+    assert direction({"title": "Product Owner (DWH)"}) == 3
+    assert direction({"title": "Product Manager"}) == 2
+    with engine.begin() as c:
+        profiles = rows(c, "SELECT * FROM search_profiles WHERE enabled ORDER BY id")
+        plan = query_plan(profiles)
+        assert {p["profile"] for p in plan} == {1, 2, 3}
+        hybrid = [p["phrase"] for p in plan if p["profile"] == 3]
+        assert "Data Product Manager" in hybrid and "владелец платформы данных" in hybrid
+        assert all(direction({"title": phrase}) == 3 for phrase in hybrid)
+        run = one(c, "INSERT INTO search_runs(adapter,status) VALUES ('hh_browser_search','OK') RETURNING id")
+        key = str(uuid4().int % 10**16)
+        links = {key: f"https://hh.ru/vacancy/{key}"}
+        assert store_page(c, run["id"], 2, links)["new"] == 1
+        assert store_page(c, run["id"], 3, links)["new"] == 0
+        assert query(c, """SELECT profile_id FROM vacancy_profiles vp JOIN vacancies v
+            ON vp.vacancy_id=v.id WHERE v.external_id=:key ORDER BY profile_id""", key=key).scalars().all() == [2, 3]
+        c.rollback()
+
+
 def test_hh_public_page_extracts_only_content():
     metadata = json.dumps({
         "@type": "JobPosting", "title": "Инженер данных", "datePosted": "2026-12-14T10:26:10+03:00",

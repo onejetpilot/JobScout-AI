@@ -117,7 +117,7 @@ def test_market_directions_and_skill_counts():
     assert direction({"title":"Инженер данных"}) == 1
     assert direction({"title":"Продакт-менеджер"}) == 2
     assert direction({"title":"Менеджер по продукту"}) == 2
-    assert direction({"title":"Product Manager / Data Engineer"}) is None
+    assert direction({"title":"Product Manager / Data Engineer"}) == 3
     assert direction({"title":"Менеджер по продажам продуктов"}) is None
     assert direction({"profiles":[1,2]}, broad=True) is None
     n, top = skill_ranking([{"skills":["SQL","sql","Airflow","Apache Airflow"]},

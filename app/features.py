@@ -128,7 +128,7 @@ def list_order(conn, params, criteria, values, orderings):
     values["rank_ids"] = list(matches)
     values["rank_scores"] = [
         max((float(s["score"]) for s in m["scores"].values()
-             if s and (not profile or s["profile_id"] == profile)), default=None)
+             if s and (not profile or profile == 3 or s["profile_id"] == profile)), default=None)
         for m in matches.values()
     ]
     join = """ LEFT JOIN unnest(CAST(:rank_ids AS bigint[]), CAST(:rank_scores AS real[]))
@@ -186,7 +186,7 @@ def register(app, page, form, go, vacancy, profiles, list_sql, filter_vacancies,
         name = data.get("name", "").strip()[:160]
         profile = int(data.get("profile", 1))
         old = int(data.get("id") or 0)
-        if not name or profile not in (1, 2):
+        if not name or profile not in (1, 2, 3):
             raise ValueError("resume")
         if action == "extract":
             filename_key = None
@@ -271,7 +271,11 @@ def register(app, page, form, go, vacancy, profiles, list_sql, filter_vacancies,
     @app.get("/recommendations")
     def recommendations(request: Request, profile: int = 0, minimum: int = 0, q: str = "", number: int = 1, sort_resume: int = 0):
         with engine.connect() as conn:
-            ranked = current_recommendations(conn, profile, minimum, limit=None, search=q)
+            if profile == 3:
+                ids = query(conn, "SELECT vacancy_id FROM vacancy_profiles WHERE profile_id=3").scalars().all()
+                ranked = current_recommendations(conn, 0, minimum, limit=None, search=q, ids=ids) if ids else []
+            else:
+                ranked = current_recommendations(conn, profile, minimum, limit=None, search=q)
             if sort_resume:
                 ranked.sort(key=lambda row: (row["scores"].get(sort_resume) or {}).get("score", -1), reverse=True)
             number = max(1, min(number, (len(ranked) + 29) // 30))
