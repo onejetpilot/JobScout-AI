@@ -1,1 +1,16 @@
-<section><h2>История импортов</h2>{% if runs %}<div class="scroll"><table><thead><tr><th>Начало</th><th>Источник</th><th>Результат</th></tr></thead><tbody>{% for run in runs %}<tr><td>{{ run.started_at|local }}</td><td>{{ {'hh_browser_search':'Поиск HH','local':'Локальный импорт'}.get(run.adapter,run.adapter) }}</td><td>{{ {'OK':'Завершён','ERROR':'Ошибка','RUNNING':'Выполняется','INTERRUPTED':'Прерван'}.get(run.status,run.status) }}{% if run.error_summary %} · {{ run.error_summary }}{% endif %}{% for key,num in run.counters.items() %} · {{ counters.get(key,key) }} {{ num }}{% endfor %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>Импортов пока нет.</p>{% endif %}</section>
+<section><h2>История импортов</h2>
+{% if runs %}
+<div class="scroll"><table>
+<thead><tr><th>Начало</th><th>Источник</th><th>Результат</th></tr></thead>
+<tbody>{% for run in runs %}
+<tr><td>{{ run.started_at|local }}</td>
+<td>{{ {'hh_browser_search':'Поиск HH','local':'Локальный импорт'}.get(run.adapter,run.adapter) }}</td>
+<td><span class="chip {{ 'chip-green' if run.status=='OK' else 'medium' }}">{{ {'OK':'Завершён','ERROR':'Ошибка','RUNNING':'Выполняется','INTERRUPTED':'Прерван','PARTIAL':'Частично','QUEUED':'В очереди'}.get(run.status,run.status) }}</span>
+{% for key in ['found','new','updated'] if key in run.counters %} · {{ counters[key] }} {{ run.counters[key] }}{% endfor %}
+{% if run.error_summary %}<div>{{ run.error_summary }}</div>{% endif %}
+{% set extra = run.counters.items()|rejectattr('0','in',['found','new','updated'])|list %}
+{% if extra %}<details><summary>Подробности</summary>
+{% for key,num in extra %}{{ counters.get(key,key) }} {{ num }}{% if not loop.last %} · {% endif %}{% endfor %}
+</details>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>Импортов пока нет.</p>{% endif %}</section>

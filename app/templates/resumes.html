@@ -1,11 +1,11 @@
-{% extends 'base.html' %}{% block content %}<p>После сохранения резюме оценки пересчитываются в фоне для активных вакансий. Приоритет у <a href="/vacancies?compare=yes">выбранных вакансий</a>.</p>
-<div id="confirm">{% for r in resumes if not r.ready and not r.archived_at %}<p class="chip">В резюме «{{ r.name }}» нужно подтвердить факты. <a href="#resume-{{ r.id }}">Проверить</a></p>{% endfor %}</div>
-<section><h2>Добавить резюме</h2><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="filters"><label>Название<input name="name" required maxlength="160"></label><label>Направление<select name="profile">{% for p in profiles %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label><label>Оригинал<input name="file" type="file" accept=".pdf,.docx,.txt"></label></div>
+{% extends 'base.html' %}{% block actions %}<button type="button" class="primary" data-reveal="new-resume">{{ icon('plus') }} Добавить резюме</button>{% endblock %}{% block content %}<p>После сохранения резюме оценки пересчитываются в фоне для активных вакансий. Приоритет у <a href="/vacancies?compare=yes">выбранных вакансий</a>.</p>
+<div id="confirm">{% for r in resumes if not r.ready and not r.archived_at %}<p class="chip">В резюме «{{ r.name }}» нужно подтвердить факты. <a href="#review-{{ r.id }}">Проверить</a></p>{% endfor %}</div>
+<details id="new-resume" class="panel" {% if not resumes %}open{% endif %}><summary>Новое резюме</summary><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="filters"><label>Название<input name="name" required maxlength="160"></label><label>Направление<select name="profile">{% for p in profiles %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label><label>Оригинал<input name="file" type="file" accept=".pdf,.docx,.txt"></label></div>
 {% set facts={} %}{% set source_text='' %}{% include 'resume_fields.html' %}
-<div class="inline"><button name="action" value="extract">Извлечь текст для проверки</button><button class="primary" name="action" value="save">Сохранить</button></div></form></section>
+<div class="inline"><button name="action" value="extract">Извлечь текст для проверки</button><button class="primary" name="action" value="save">Сохранить</button></div></form></details>
 {% for r in resumes %}<section id="resume-{{ r.id }}"><h2>{{ r.name }}{% if r.archived_at %} · в архиве{% endif %}</h2><p>{{ r.profile_name }} · версия от {{ r.version_at|local }}{% if r.original_name %} · {{ r.original_name }}{% endif %}</p>
-{% if not r.archived_at %}<small>Оценки пересчитаны для {{ r.recalculated }} из {{ r.eligible }} вакансий с текстом. <a href="/recommendations?profile={{ r.profile_id }}">Рекомендации</a></small>{% endif %}
-<details {% if not r.ready and not r.archived_at %}open{% endif %}><summary>{{ 'Изменить резюме' if r.ready else 'Проверить извлечённые факты' }}</summary>
+{% if not r.archived_at %}<progress value="{{ r.recalculated }}" max="{{ r.eligible or 1 }}" aria-label="Оценки по резюме"></progress><small>Оценки пересчитаны для {{ r.recalculated }} из {{ r.eligible }} вакансий с текстом. <a href="/recommendations?profile={{ r.profile_id }}">Рекомендации</a></small>{% endif %}
+<details><summary id="review-{{ r.id }}">{{ 'Изменить резюме' if r.ready else 'Проверить извлечённые факты' }}</summary>
 {% if r.proposed %}<details><summary>Факты из текста · Ollama</summary>
 {% for key,label in categories.items() if r.proposed[key] %}<h3>{{ label }}</h3>
 {% for line in r.proposed[key] %}<p>{{ line }} <button type="button" class="small" data-add-fact="{{ key }}" data-value="{{ line }}">Добавить в форму</button></p>{% endfor %}{% endfor %}</details>
@@ -19,7 +19,7 @@
 <p>Все версии резюме «{{ r.name }}» и оценки по ним будут удалены из базы. Загруженный оригинал и ранее созданные резервные копии сохраняются.</p>
 <form method="post" action="/resumes/{{ r.id }}/delete">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<button type="submit">Подтвердить удаление</button>
+<button class="danger" type="submit" data-confirm="Удалить резюме «{{ r.name }}»?" data-reason="Все версии и оценки по ним будут удалены из базы.">Подтвердить удаление</button>
 </form></details>
 </section>{% endfor %}
 {% endblock %}

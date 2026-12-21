@@ -33,7 +33,7 @@
 {% for key in resume_names %}
 {% set match=best.scores.get(key) if best else none %}
 <td class="score">{% if match and match.score is not none %}{% set value=match.score|round|int %}
-<span class="rating {{ 'high' if value>=70 else 'mid' if value>=50 else 'low' }}" title="{{ match.source }} · {{ value }} из 100">{{ value }}<progress value="{{ value }}" max="100" aria-label="{{ resume_names[key] }}"></progress></span>
+<span class="match-number rating {{ 'high' if value>=70 else 'mid' if value>=50 else 'low' }}" title="{{ match.source }} · {{ value }} из 100">{{ value }}<progress value="{{ value }}" max="100" aria-label="{{ resume_names[key] }}"></progress></span>
 {% else %}<span class="muted" title="Оценки пока нет">—</span>{% endif %}</td>
 {% endfor %}
 <td><div class="actions">

@@ -1,17 +1,17 @@
 {% extends 'base.html' %}
 {% block content %}
-<section><h2>Открыть на HH и сохранить</h2>
-<p>Один клик по «На HH» в списке или «Открыть на HH» в карточке открывает вакансию в вашем браузере и передаёт описание и формат работы в JobScout.</p>
-<details><summary>Как подключить расширение</summary><p>В управлении расширениями браузера включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку <code>G:\projects\jobscout\app\static\hh-extension</code>. Обновите вкладки JobScout. Без расширения ссылка только открывает сайт.</p></details></section>
 <section><div class="section-heading"><h2>Браузер</h2><span class="chip {% if live %}chip-green{% endif %}">{{ 'HH включён' if live else 'Локальная проверка' }}</span></div>
 <p>{{ channel|capitalize }} · отдельный профиль Playwright. {{ 'Браузерные задачи приостановлены.' if config.get('paused') else '' }}</p>
 {% if not live %}<p class="empty-hint">Поиск и обновление на HH выключены. Проверка агента открывает только тестовые страницы и не добавляет записи в рабочую базу.</p>{% endif %}
 <div class="inline"><a class="button" href="https://hh.ru/" target="_blank" rel="noopener noreferrer">Открыть браузер</a><a href="https://hh.ru/account/login" target="_blank" rel="noopener noreferrer">Войти в HH ↗</a></div>
 <form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}">
-<button class="primary" name="action" value="demo">Проверить на тестовых страницах</button>
-<button name="action" value="search" {% if not live %}disabled{% endif %}>Запустить поиск</button>{% if config.get('auto_details') %}<button name="action" value="refresh" {% if not live %}disabled{% endif %}>Возобновить загрузку</button>{% endif %}
-<button name="action" value="stop">Остановить</button></form>
+<button name="action" value="demo">Проверить на тестовых страницах</button>
+<button class="primary" name="action" value="search" {% if not live %}disabled{% endif %}>Запустить поиск</button>{% if config.get('auto_details') %}<button name="action" value="refresh" {% if not live %}disabled{% endif %}>Возобновить загрузку</button>{% endif %}
+<button class="danger" data-confirm="Остановить поиск?" data-reason="Браузерные задачи и расписание будут приостановлены. Собранные вакансии сохранятся." name="action" value="stop">Остановить</button></form>
 <small>Каждый запрос выполняется дважды — по Москве и области и по удалёнке без ограничения региона. После разбора вакансии из других регионов без удалёнки удаляются. {% if config.get('auto_details') %}Фоновая загрузка карточек начнётся после поиска.{% else %}Карточки заполняются при открытии через расширение JobScout.{% endif %}</small></section>
+<section><h2>Расширение браузера</h2><span class="chip" data-reader-state>Проверяем расширение…</span>
+<p>Один клик по значку перехода на HH в списке или «Открыть на HH» в карточке открывает вакансию в вашем браузере и передаёт описание и формат работы в JobScout.</p>
+<details><summary>Как подключить расширение</summary><p>В управлении расширениями браузера включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку <code>G:\projects\jobscout\app\static\hh-extension</code>. Обновите вкладки JobScout. Без расширения ссылка только открывает сайт.</p></details></section>
 <section><details><summary>Профили, расписание и анализ</summary><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="inline">{% for p in profiles %}<label class="check"><input type="checkbox" name="profile" value="{{ p.id }}" {% if 'profiles' not in config or p.id in config.profiles %}checked{% endif %}>{{ p.name }}</label>{% endfor %}</div>
 <div class="filters"><label>Интервал, минут<input name="interval" type="number" min="30" max="1440" value="{{ config.get('interval',60) }}"></label>
@@ -35,7 +35,7 @@
 <details><summary>Сверка с HH</summary><ul>
 {% for index, audit in run.browser_cursor.audit.items() %}
 {% set item=run.browser_cursor.plan[index|int] %}
-<li>{{ item.get('phrase', 'Запрос №' ~ ((index|int)+1)) }} · Собрано {{ audit.collected }} · HH {{ audit.reported if audit.reported is not none else 'не указано' }}
+<li>{{ item.get('phrase', 'Запрос №' ~ ((index|int)+1)) }} · {{ 'Удалённо' if item.get('remote') else 'Москва и МО' }} · Собрано {{ audit.collected }} · HH {{ audit.reported if audit.reported is not none else 'не указано' }}
 {% if not audit.finished %} · В работе{% elif audit.reported is none %} · Не проверено{% elif audit.collected != audit.reported %} · Расхождение{% else %} · Совпало{% endif %}</li>
 {% endfor %}</ul></details>
 {% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>Запусков браузера пока нет.</p>{% endif %}

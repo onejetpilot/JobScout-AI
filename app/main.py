@@ -44,7 +44,10 @@ STAGES = {"NEW": "Новая", "SKIPPED": "Решил не откликатьс�
           "APPLIED": "Откликнулся", "INTERVIEW": "Собеседование",
           "REJECTED": "Отказ", "OFFER": "Оффер", "WITHDRAWN": "Отозван"}
 COUNTS = {"new": "Новых", "processed": "Вакансий в импорте", "updated": "Обновлено",
-          "pending": "На проверку", "duplicate": "Дубликатов писем", "errors": "Ошибок",
+          "pending": "На проверку", "duplicate": "Дубликатов", "errors": "Ошибок",
+          "found": "Найдено", "pages": "Страниц", "skipped": "Пропущено", "rechecks": "Перепроверок",
+          "audit_unknown": "Без сверки", "audit_mismatches": "Расхождений",
+          "total_queries": "Всего запросов", "finished_queries": "Завершено запросов",
           "unchanged": "Без изменений", "merged": "Повторных публикаций"}
 REPLY_TYPES = {"invitation": "Приглашение", "rejection": "Отказ", "message": "Сообщение"}
 templates.env.globals.update(statuses=STATUS, stages=STAGES, counters=COUNTS, is_search_link=is_search_link, reply_types=REPLY_TYPES)
@@ -349,6 +352,14 @@ def get_dashboard_activity(request: Request, run_id: int = -1, status: str = "")
 def home(request: Request):
     with engine.connect() as conn:
         stats = dashboard_stats(conn)
+        daily = rows(conn, """
+            WITH days AS (SELECT (now() AT TIME ZONE :zone)::date - n AS day
+                          FROM generate_series(0,6) AS n)
+            SELECT d.day,count(v.id) AS amount FROM days d LEFT JOIN vacancies v
+              ON v.first_seen_at >= (d.day::timestamp AT TIME ZONE :zone)
+             AND v.first_seen_at < ((d.day+1)::timestamp AT TIME ZONE :zone)
+            GROUP BY d.day ORDER BY d.day
+        """, zone=settings.local_timezone)
         runs = rows(conn, "SELECT * FROM search_runs WHERE adapter='local' ORDER BY id DESC LIMIT 1")
         recommendations = features.current_recommendations(conn, limit=6, pending=True)
         contacts = rows(conn, """
@@ -375,7 +386,7 @@ def home(request: Request):
         """)
         activity = dashboard_activity(conn)
     return page(request, "home.html", title="Главная", stats=stats, activity=activity, runs=runs,
-                recommendations=recommendations, notifications=notifications,
+                recommendations=recommendations, notifications=notifications, daily=daily,
                 contacts=contacts, backups=backups, failed=failed, options=options,
                 model=settings.ollama_model, browser=settings.hh_browser_allowed)
 
@@ -515,8 +526,7 @@ def vacancy_list(request: Request):
         join, order, matches_by_id = features.list_order(conn, params, criteria, values, ORDER)
         ids = query(conn, ID_SQL + join + criteria + f" ORDER BY {order}, v.id DESC",
                     **values).scalars().all()
-        if preview:
-            number = min(number, max(1, (len(ids)+29)//30))
+        number = min(number, max(1, (len(ids)+29)//30))
         start = (number-1)*30
         visible = ids[start:start+31]
         cards = rows(conn, LIST_SQL + """
@@ -530,7 +540,7 @@ def vacancy_list(request: Request):
     title = "Архив" if archive else "Отклики" if applications else "Вакансии"
     filters = {k: v for k, v in params.items() if k != "page"}
     nav = navigation.remember(ids, path, filters) if cards else ""
-    return page(request, "preview.html" if preview else "vacancies.html", total=len(ids),
+    return page(request, "vacancies.html", total=len(ids),
                 matches_by_id=matches_by_id, title=title, cards=cards[:30], profiles=available_profiles,
                 nav=nav,
                 filters=filters, query=urlencode(filters), number=number, has_next=len(cards) > 30, path=path,

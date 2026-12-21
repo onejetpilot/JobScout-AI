@@ -16,8 +16,8 @@
 <label class="check"><input type="checkbox" name="include_all" value="true" {% if include_all %}checked{% endif %}> Вся база, включая архив, скрытые и непроверенные</label><button class="small">Применить</button></form>
 <small>{{ 'Вся база' if include_all else 'Активные вакансии без скрытых' }} · Без названия · {{ unnamed }}. Доли навыков считаются среди карточек с указанными навыками.</small>
 {% if scope=='search' %}
-<p>Выберите запрос для разбора навыков и зарплат. В столбце «HH» показаны вакансии с подтверждённой привязкой к запросу. «По названию» добавляет остальные карточки с точной фразой в названии. В старых запусках привязки к запросам отсутствуют.</p>
-<small>Одна вакансия может подойти к нескольким запросам. В каждой строке она учтена один раз.</small>
+<details><summary>Как читать таблицу поисков</summary><p>Выберите запрос для разбора навыков и зарплат. В столбце «HH» показаны вакансии с подтверждённой привязкой к запросу. «По названию» добавляет остальные карточки с точной фразой в названии. В старых запусках привязки к запросам отсутствуют.</p>
+<small>Одна вакансия может подойти к нескольким запросам. В каждой строке она учтена один раз.</small></details>
 {% elif scope=='title' %}
 <form method="get" action="/analytics#market-results" class="title-picker">
 <input type="hidden" name="scope" value="title">{% if include_all %}<input type="hidden" name="include_all" value="true">{% endif %}
@@ -30,15 +30,15 @@
 {% else %}<p>Три основные роли по названиям на русском и английском. Остальные доступны на вкладке «Должности».</p>{% endif %}
 </section>
 {% if scope=='search' %}
-<div class="market-columns">
+<div class="market-columns catalog">
 {% for p in available %}<section class="market-panel" data-direction="{{ p.id }}"><h2>{{ p.name }}</h2>
-<table class="query-catalog"><thead><tr><th>Поисковый запрос</th><th>HH</th><th>По названию</th><th>Всего</th></tr></thead>
+<div class="catalog-scroll"><table class="query-catalog"><thead><tr><th>Поисковый запрос</th><th>HH</th><th>По названию</th><th>Всего</th></tr></thead>
 <tbody>{% for item in searches if item.profile==p.id %}
 <tr {% if selected==p.id and phrase==item.phrase %}class="current-query"{% endif %}>
 <td><a href="/analytics?scope=search&amp;profile={{ p.id }}&amp;phrase={{ item.phrase|urlencode }}{{ suffix }}#market-results">{{ item.phrase }}</a>
 <small>{% for top in item.top %}{{ top.skill }} ({{ top.count }}){% if not loop.last %} · {% endif %}{% else %}Нет данных о навыках{% endfor %}</small></td>
 <td>{{ item.confirmed }}</td><td>{{ item.cards|length - item.confirmed }}</td><td><b>{{ item.cards|length }}</b></td></tr>
-{% else %}<tr><td colspan="4">Нет сохранённых запросов</td></tr>{% endfor %}</tbody></table></section>{% endfor %}
+{% else %}<tr><td colspan="4">Нет сохранённых запросов</td></tr>{% endfor %}</tbody></table></div></section>{% endfor %}
 </div>
 {% endif %}
 <div class="market-columns" id="market-results">

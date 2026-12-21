@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block actions %}<a class="button" href="/applications">Расширенные фильтры</a>{% endblock %}
+{% block actions %}<a class="button" href="/applications">{{ icon('filter') }} Расширенные фильтры</a>{% endblock %}
 {% block content %}
 <section class="application-table">
 <form method="get" action="/board" class="search-row">
@@ -22,7 +22,7 @@
 {% for card in cards %}
 <tr>
 <td><a href="/vacancies/{{ card.id }}"><strong>{{ card.title or 'Вакансия №' ~ card.id }}</strong></a>
-<small><a data-jobscout-hh href="{{ card.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH ↗</a></small>
+<small><a data-jobscout-hh href="{{ card.canonical_url }}" target="_blank" rel="noopener noreferrer">На HH {{ icon('out') }}</a></small>
 {% if card.notes %}<small class="compact-notes">{{ card.notes }}</small>{% endif %}</td>
 <td>{{ card.employer_name or '—' }}{% if card.area %}<small>{{ card.area }}</small>{% endif %}</td>
 <td><form method="post" action="/vacancies/{{ card.id }}/application" class="stage-edit">
@@ -31,7 +31,7 @@
 <input type="hidden" name="back" value="/board?{{ back }}">
 <select name="stage" data-stage="{{ card.stage }}" aria-label="Статус вакансии {{ card.title or card.id }}">
 {% for key,name in stages.items() %}<option value="{{ key }}" {% if key==card.stage %}selected{% endif %}>{{ 'Избранное' if key=='NEW' else name }}</option>{% endfor %}
-</select><button class="small">Сохранить</button>
+</select><button class="small primary">Сохранить</button>
 </form>{% if card.stage=='INTERVIEW' and card.interview_step %}<small>{{ card.interview_step }}</small>{% endif %}</td>
 <td>{{ (card.applied_at|local)[:10] if card.applied_at else '—' }}</td>
 <td>{{ card.next_contact_at|local if card.stage in ('INTERVIEW','APPLIED','OFFER') else '—' }}</td>

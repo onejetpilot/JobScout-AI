@@ -1,5 +1,7 @@
 document.querySelector("[data-copy-description]")?.addEventListener("click", async event => {
     const button = event.currentTarget;
+    const original = Array.from(button.childNodes);
+    button.disabled = true;
     const text = document.getElementById("vacancy-text");
     const value = Array.from(text.children, block => block.tagName === "UL"
         ? Array.from(block.children, li => "• " + li.textContent.trim()).join("\n")
@@ -11,7 +13,7 @@ document.querySelector("[data-copy-description]")?.addEventListener("click", asy
         window.getSelection().selectAllChildren(text);
         button.textContent = "Текст выделен · нажмите Ctrl+C";
     }
-    setTimeout(() => { button.textContent = "Скопировать текст вакансии"; }, 3500);
+    setTimeout(() => { button.replaceChildren(...original); button.disabled = false; }, 3500);
 });
 
 document.addEventListener("click", async (event) => {
@@ -187,8 +189,10 @@ if (dashboard) {
                     element.textContent = activity[element.dataset.activity];
                 }
             }
+            connection.removeAttribute("data-error");
             connection.textContent = "Обновлено в " + stats.updated_time;
         } catch {
+            connection.setAttribute("data-error","");
             connection.textContent = "Счётчики временно недоступны. Повторяем запрос…";
         } finally {
             window.setTimeout(refreshDashboard, 3000);

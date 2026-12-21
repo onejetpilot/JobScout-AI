@@ -1,62 +1,60 @@
 {% extends 'base.html' %}
-{% block actions %}<a class="button primary" href="/recommendations">Выбрать вакансию →</a>{% endblock %}
+{% block actions %}<div class="inline"><small id="dashboard-connection">Обновляем статистику</small>
+<a class="button primary" href="/vacancies">{{ icon('case') }} Смотреть вакансии</a></div>{% endblock %}
 {% block content %}
 <div id="dashboard-live" data-run-id="{{ activity.run_id }}" data-run-status="{{ activity.status }}">
 <div class="metrics">
-{% for field,label,url,icon in [('total','Все вакансии','/vacancies?hidden=yes','▤'),('new','Новые за 7 дней','/vacancies?age=week&hidden=yes','＋'),('active','Активные','/vacancies?hidden=yes&status=ACTIVE','✓'),('unknown','Статус неизвестен','/vacancies?hidden=yes&status=UNKNOWN','◷')] %}
-<a class="metric" href="{{ url }}"><div><span>{{ label }}</span><strong data-stat="{{ field }}">{{ stats[field] }}</strong></div><span class="metric-icon" aria-hidden="true">{{ icon }}</span></a>
-{% endfor %}
-</div>
+{% for field,label,url,key in [('total','Всего в базе','/vacancies?hidden=yes','case'),('new','Новые за 7 дней','/vacancies?age=week&hidden=yes','plus'),('active','Активные','/vacancies?hidden=yes&status=ACTIVE','check'),('unknown','Не проверены','/vacancies?hidden=yes&status=UNKNOWN','clock')] %}
+<a class="metric" href="{{ url }}"><span class="avatar tone-{{ [0,2,1,3][loop.index0] }}">{{ icon(key) }}</span><div>{{ label }}<strong data-stat="{{ field }}">{{ stats[field] }}</strong></div></a>
+{% endfor %}</div>
 <div class="monitor">
-<section class="queue-panel">
-<div class="section-heading"><h2>Загрузка новых вакансий</h2><small id="dashboard-connection">Обновляем статистику</small></div>
-<div class="section-heading"><strong data-stat="queue_label">{{ stats.queue_label }}</strong>
-<span>С описанием · <b data-stat="checked">{{ stats.checked }}</b> из <span data-stat="total">{{ stats.total }}</span></span></div>
+<section class="pipeline">
+<div class="section-heading"><h2>Обработка вакансий</h2><a href="/browser-agent">Управление {{ icon('right') }}</a></div>
+<div class="section-heading"><strong>Загружены описания</strong><span><b data-stat="checked">{{ stats.checked }}</b> из <span data-stat="total">{{ stats.total }}</span></span></div>
 <progress id="check-progress" aria-label="Вакансии с описанием" max="{{ stats.total or 1 }}" value="{{ stats.checked }}"></progress>
-<div class="inline"><small>{{ 'В очереди' if stats.auto_details else 'К открытию' }} · <b data-stat="pending_count">{{ stats.pending_count }}</b></small><small>За 10 мин · <b data-stat="recent">{{ stats.recent }}</b></small>
-{% if stats.auto_details %}<small>На повторе · <b data-stat="retries">{{ stats.retries }}</b></small>{% endif %}
-<small>Последнее добавление · <span data-stat="last_ok">{{ stats.last_ok }}</span></small></div>
+<small data-stat="queue_label">{{ stats.queue_label }}</small>
 <small class="queue-reason" data-stat="reason">{{ stats.reason }}</small>
-{% if stats.auto_details %}<form id="check-start" class="inline" method="post" action="/checks/start">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<button type="submit" {% if not stats.check_enabled %}disabled{% endif %}>▶ Возобновить загрузку</button>
-<small role="status"></small>
-</form>{% endif %}
-</section>
-<section class="search-summary"><div class="section-heading"><h2>Поиск HH</h2><a href="/browser-agent">Журнал ↗</a></div>
-<div class="search-numbers">{% for key,label in [('found','Найдено'),('added','Добавлено')] %}
-<div><strong data-activity="{{ key }}">{{ activity[key] }}</strong><small>{{ label }}</small></div>{% endfor %}</div>
-<small>Запуск · <span data-activity="started">{{ activity.started }}</span></small></section>
+<div class="section-heading"><strong>Сравнения с резюме</strong><span><b data-stat="analysis_done">{{ stats.analysis_done }}</b> из <span data-stat="analysis_total">{{ stats.analysis_total }}</span></span></div>
+<progress id="analysis-progress" aria-label="Сравнения с резюме" max="{{ stats.analysis_total or 1 }}" value="{{ stats.analysis_done }}"></progress>
+<small data-stat="analysis_label">{{ stats.analysis_label }}</small>
+<div class="inline statlinks">
+<a href="/vacancies?compare=yes&amp;hidden=yes">Выбрано · <b data-stat="selected_count">{{ stats.selected_count }}</b></a>
+<a href="/resumes">Резюме · <b data-stat="resume_count">{{ stats.resume_count }}</b></a>
+<small>С оценкой ИИ · <b data-stat="analyzed">{{ stats.analyzed }}</b></small>
 </div>
-<section class="queue-panel processing">
-<div class="section-heading"><h2>Обработка и состояние системы</h2><a href="/settings">Диагностика ↗</a></div>
-<div class="section-heading"><strong>Фоновая оценка вакансий по каждому резюме · ИИ</strong>
-<span><b data-stat="analysis_done">{{ stats.analysis_done }}</b> из <span data-stat="analysis_total">{{ stats.analysis_total }}</span></span></div>
-<progress id="analysis-progress" aria-label="Выполненные сравнения вакансий с резюме" max="{{ stats.analysis_total or 1 }}" value="{{ stats.analysis_done }}"></progress>
-<div class="inline"><small data-stat="analysis_label">{{ stats.analysis_label }}</small>
-<a href="/vacancies?page=1">Выбрать вакансии ↗</a><a href="/vacancies?compare=yes&amp;hidden=yes">Выбрано · <b data-stat="selected_count">{{ stats.selected_count }}</b></a>
-<small>Резюме · <b data-stat="resume_count">{{ stats.resume_count }}</b></small>
-<small>Вакансий с анализом ИИ · <b data-stat="analyzed">{{ stats.analyzed }}</b></small></div>
-<div class="inline system-counts">{% for key,label in [('missing','Без описания'),('failures','Проблемы загрузки')] %}
-<small>{{ label }} · <b data-stat="{{ key }}">{{ stats[key] }}</b></small>{% endfor %}</div>
-{% if failed %}<small class="queue-reason">Требуют внимания · {{ failed|join(', ') }}</small>{% endif %}
-<details><summary>Сервисы и резервные копии</summary>
+{% if stats.auto_details %}<form id="check-start" class="inline" method="post" action="/checks/start">
+<input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" type="submit" {% if not stats.check_enabled %}disabled{% endif %}>{{ icon('undo') }} Возобновить загрузку</button>
+<small role="status"></small></form>{% endif %}
+</section>
+<section class="search-summary">
+<div class="section-heading"><h2>Поиск HH</h2><a href="/browser-agent">Журнал {{ icon('right') }}</a></div>
+<div class="search-numbers">{% for key,label in [('found','Найдено'),('added','Добавлено')] %}
+<div><small>{{ label }}</small><strong data-activity="{{ key }}">{{ activity[key] }}</strong></div>{% endfor %}</div>
+<small>Запуск · <span data-activity="started">{{ activity.started }}</span></small>
+<h3>Добавлено по дням</h3>
+<div class="days">{% set peak=daily|map(attribute='amount')|max or 1 %}
+{% for d in daily %}<div title="{{ d.day.strftime('%d.%m.%Y') }} · {{ d.amount }}"><b>{{ d.amount }}</b><svg viewBox="0 0 32 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="32" y="{{ 48-47*d.amount/peak }}" height="{{ 47*d.amount/peak }}" rx="2"/></svg><small>{{ d.day.strftime('%d.%m') }}</small></div>{% endfor %}</div>
+</section></div>
+<details class="system"><summary>Очередь и состояние системы · <span data-stat="pending_count">{{ stats.pending_count }}</span> в очереди · <span data-stat="failures">{{ stats.failures }}</span> ошибок</summary>
+<div class="inline">{% for key,label in [('recent','За 10 минут'),('retries','Повторные попытки'),('missing','Без описания'),('last_ok','Последнее добавление')] %}<small>{{ label }} · <b data-stat="{{ key }}">{{ stats[key] }}</b></small>{% endfor %}</div>
 <p>HH · {{ 'выключен' if not browser else 'на паузе' if options.get('paused') else 'включён' }}</p>
 <p>Ollama · {{ model or 'модель не выбрана' }}</p>
 <small>Ежедневная копия · {{ backups.get('daily_backup')|local }} · Проверка восстановления · {{ backups.get('verified_backup')|local }}</small>
-</details></section>
+
+</details>
+{% if failed %}<small class="queue-reason">Требуют внимания · {{ failed|join(', ') }}</small>{% endif %}
 </div>
 <div class="dashboard-grid">
-<section><div class="section-heading"><h2>Подходят для отклика</h2><a href="/recommendations">Все рекомендации <span aria-hidden="true">→</span></a></div>
-{% if recommendations %}<ul class="activity-list">{% for item in recommendations %}<li><span class="company-mark">{{ (item.employer_name or 'HH')[:1]|upper }}</span><div><a href="/vacancies/{{ item.vacancy_id }}">{{ item.title or 'Вакансия HH' }}</a><small>{{ item.employer_name or "HH" }}</small></div>{% from "score.html" import scores %}{{ scores(item) }}</li>{% endfor %}</ul>{% else %}<p class="empty-hint">Чтобы получить рекомендации, нажмите «Сравнить с резюме» на интересующих вакансиях.</p>{% endif %}</section>
-<section class="dashboard-inbox">
+<section><div class="section-heading"><h2>Подходят для отклика</h2><a href="/recommendations">Все рекомендации {{ icon('right') }}</a></div>
+{% if recommendations %}<ul class="activity-list">{% for item in recommendations %}<li><span class="avatar">{{ (item.employer_name or 'HH')[:1]|upper }}</span><div><a href="/vacancies/{{ item.vacancy_id }}">{{ item.title or 'Вакансия HH' }}</a><small>{{ item.employer_name or "HH" }}</small></div>{% from "score.html" import scores %}{{ scores(item) }}</li>{% endfor %}</ul>{% else %}<p class="empty-hint">Чтобы получить рекомендации, нажмите «Сравнить с резюме» на интересующих вакансиях.</p>{% endif %}</section>
+<div class="inbox"><section class="dashboard-inbox">
 {% if contacts %}<h2>Ближайшие контакты</h2>{% for c in contacts %}<p><a href="/vacancies/{{ c.id }}">{{ c.title }}</a> · {{ c.next_contact_at|local }}</p>{% endfor %}{% endif %}
 <h2>Напоминания</h2>
-{% if notifications %}<ul class="activity-list">{% for n in notifications %}<li><span class="activity-icon" aria-hidden="true">{% if n.kind == 'contact' %}◷{% else %}•{% endif %}</span><div>{% if n.vacancy_id %}<a href="/vacancies/{{ n.vacancy_id }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}<small>{{ n.created_at|local }}</small></div></li>{% endfor %}</ul><form method="post" action="/notifications/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Отметить прочитанными</button></form>
-{% else %}<p class="empty-hint">Новых напоминаний пока нет.</p>{% endif %}<a class="inline-link" href="/board">Доска откликов →</a></section>
-<section><div class="section-heading"><h2>Последний импорт</h2><a href="/settings">История <span aria-hidden="true">→</span></a></div>
+{% if notifications %}<ul class="activity-list">{% for n in notifications %}<li><span class="activity-icon" aria-hidden="true">{{ icon('clock') }}</span><div>{% if n.vacancy_id %}<a href="/vacancies/{{ n.vacancy_id }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}<small>{{ n.created_at|local }}</small></div></li>{% endfor %}</ul><form method="post" action="/notifications/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Отметить прочитанными</button></form>
+{% else %}<p class="empty-hint">Новых напоминаний пока нет.</p>{% endif %}<a class="inline-link" href="/board">Доска откликов {{ icon('right') }}</a></section>
+<section><div class="section-heading"><h2>Последний импорт</h2><a href="/settings">История {{ icon('right') }}</a></div>
 {% if runs %}{% set run=runs[0] %}<strong>{{ run.started_at|local }}</strong><p>Ручной импорт · {{ {'OK':'Завершён','RUNNING':'Выполняется','ERROR':'Ошибка','INTERRUPTED':'Прерван','PARTIAL':'Требует проверки'}.get(run.status,run.status) }}</p>
 {% if run.error_summary %}<p class="chip">{{ run.error_summary }}</p>{% endif %}{% if run.counters %}<p><small>Новых вакансий {{ run.counters.get('new',0) }}</small></p>{% endif %}
-{% else %}<p class="empty-hint">Импортов пока нет.</p>{% endif %}</section>
+{% else %}<p class="empty-hint">Импортов пока нет.</p>{% endif %}</section></div>
 </div>
 {% endblock %}

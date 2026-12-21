@@ -41,7 +41,7 @@ def test_preview_workspace(db_client, preview_server):
                 VALUES (:ext,:url,:title,:area,:employer,:pay,'RUB') RETURNING id""",
                 ext=ext,url="https://hh.ru/vacancy/"+ext,title="Инженер " + marker + str(i),
                 area="Москва 37.500000, 55.744444",employer="Компания " + "А"*180,pay=200000+i)
-    assert 'preview.css' not in db_client.get("/vacancies?page=1").text
+    assert 'screens.css' in db_client.get("/vacancies?page=1").text
     errors = []
     with sync_playwright() as w:
         browser = w.chromium.launch()
@@ -91,3 +91,25 @@ def test_preview_workspace(db_client, preview_server):
         browser.close()
     with engine.connect() as conn:
         assert preferences(conn,"filters:/vacancies",{}) == saved
+
+
+def test_workspace_navigation_and_filter_reset(db_client, preview_server):
+    with sync_playwright() as w:
+        browser = w.chromium.launch()
+        p = browser.new_page(viewport={"width":1280,"height":720})
+        p.set_default_timeout(4500)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(preview_server+"/vacancies?q="+uuid4().hex)
+        p.fill("#search [name=q]", "")
+        p.press("#search [name=q]", "Enter")
+        p.wait_for_url(preview_server+"/vacancies")
+        p.click("#rail")
+        p.click("#theme")
+        for path in ["/", "/settings", "/board", "/archive?page=1", "/resumes", "/analytics"]:
+            assert p.goto(preview_server+path).ok
+            assert p.locator("html").get_attribute("data-theme") == "dark"
+            assert p.locator("html").get_attribute("data-rail") == "mini"
+            assert p.locator("main").evaluate("e=>e.scrollWidth<=e.clientWidth")
+        assert not errors
+        browser.close()

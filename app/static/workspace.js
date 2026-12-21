@@ -25,6 +25,55 @@
         save('theme',root.dataset.theme);
         sync();
     };
+    const modal = $('#action-confirm');
+    document.addEventListener('submit', e => {
+        const button = e.submitter;
+        if (!button?.dataset.confirm || button.dataset.approved) return;
+        e.preventDefault();
+        $('#question').textContent=button.dataset.confirm;
+        $('#consequence').textContent=button.dataset.reason || '';
+        modal.returnValue='';
+        modal.onclose=()=>{
+            if(modal.returnValue==='yes'){
+                button.dataset.approved='true';
+                e.target.requestSubmit(button);
+                delete button.dataset.approved;
+            }
+        };
+        modal.showModal();
+    });
+    document.addEventListener('submit',e=>{
+        if (!e.defaultPrevented && e.target!==bulk && e.target.method!=='dialog' &&
+            e.submitter?.formTarget!=='_blank') e.target.setAttribute('aria-busy','true');
+    });
+    window.addEventListener('pageshow',()=>all('[aria-busy]').forEach(el=>el.removeAttribute('aria-busy')));
+    for(const node of all('[data-reader-state]')){
+        const update=()=>{
+            const ready=root.dataset.hhReader==='ready';
+            node.textContent=ready?'Расширение подключено':'Расширение не обнаружено';
+            node.classList.toggle('chip-green',ready);
+        };
+        new MutationObserver(update).observe(root,{attributes:true,attributeFilter:['data-hh-reader']});
+        update();
+    }
+    for (const button of all('[data-reveal]')) button.onclick=()=>{
+        const panel=document.getElementById(button.dataset.reveal);
+        panel.open=true;
+        panel.scrollIntoView({block:'start'});
+        panel.querySelector('input:not([type=hidden])')?.focus({preventScroll:true});
+    };
+    function openReview() {
+        if (!/^#review-\d+$/.test(location.hash)) return;
+        const summary = $(location.hash);
+        if (summary) {
+            summary.parentElement.open = true;
+            summary.scrollIntoView({block:'start'});
+            summary.focus();
+        }
+    }
+    openReview();
+    window.addEventListener('hashchange', openReview);
+    if (!form) return;
     document.addEventListener('click',e => {
         for (const menu of all('.popup[open]')) if (!menu.contains(e.target)) menu.open=false;
     });
@@ -50,9 +99,10 @@
     };
     form.addEventListener('formdata', e => {
         for (const [key,val] of Array.from(e.formData)) if (!val || key==='sort' && val==='new') e.formData.delete(key);
+        if (![...e.formData.keys()].length) e.formData.set("reset","1");
     });
     const active = all('.filters-body select,.filters-body input,[name=run]');
-    $('.reset').hidden=![...new FormData(form).keys()].some(k=>k!=='ui');
+    $('.reset').hidden=![...new FormData(form).keys()].some(k=>k!=='ui' && k!=='reset');
     let count=0;
     for (const field of active) {
         if (field.type==='checkbox' ? !field.checked : !field.value) continue;
@@ -214,8 +264,4 @@
                 target.append(linkIcon.cloneNode(true));
         }
     }).observe($('main'),{childList:true,subtree:true});
-    document.addEventListener('submit',e=>{
-        if (!e.defaultPrevented && e.target!==bulk && e.target.method!=='dialog') e.target.setAttribute('aria-busy','true');
-    });
-    window.addEventListener('pageshow',()=>all('[aria-busy]').forEach(el=>el.removeAttribute('aria-busy')));
 })();
