@@ -1,4 +1,5 @@
 from app.db import digest, encode, one, query, rows
+from app.hybrid import match_title
 from app.work_format import infer
 from app.distance import estimate, point
 from app.commute import minutes
@@ -24,7 +25,8 @@ def associate(conn, vacancy, selected=()):
         exclusions = config.get("exclusions", [])
         if profile["id"] not in selected and any(p.casefold() in title for p in exclusions):
             continue
-        candidate = next((p for p in profile["queries"] if p.casefold() in title), None)
+        candidate = (match_title(title, profile["queries"]) if profile["id"] == 3 else
+                     next((p for p in profile["queries"] if p.casefold() in title), None))
         if candidate or profile["id"] in selected:
             query(conn, """
                 INSERT INTO vacancy_profiles(vacancy_id,profile_id,matched_query)

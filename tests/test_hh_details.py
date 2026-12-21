@@ -15,16 +15,24 @@ def test_data_products_group(db_client):
     from app.market import direction
     from app.db import rows
     from app.main import filter_vacancies
+    from app.hybrid import ANALYST_QUERIES, match_title
 
     assert filter_vacancies({"profile": "3"})[1]["profile"] == 3
     assert direction({"profiles": [2, 3]}, broad=True) == 3
     assert direction({"title": "Product Owner (DWH)"}) == 3
     assert direction({"title": "Product Manager"}) == 2
+    assert direction({"title": "Бизнес аналитик (DWH)"}) == 3
+    assert direction({"title": "Data Product Analyst / Data Business Analyst"}) == 3
+    assert match_title("Системный аналитик (Customer Data Platform)")
+    assert not match_title("Аналитик данных")
+    assert not match_title("Бизнес-аналитик финансовых продуктов")
+    assert not match_title("Product Analyst", ["Analytics Engineer"])
     with engine.begin() as c:
         profiles = rows(c, "SELECT * FROM search_profiles WHERE enabled ORDER BY id")
         plan = query_plan(profiles)
         assert {p["profile"] for p in plan} == {1, 2, 3}
         hybrid = [p["phrase"] for p in plan if p["profile"] == 3]
+        assert set(ANALYST_QUERIES).issubset(hybrid)
         assert "Data Product Manager" in hybrid and "владелец платформы данных" in hybrid
         assert all(direction({"title": phrase}) == 3 for phrase in hybrid)
         run = one(c, "INSERT INTO search_runs(adapter,status) VALUES ('hh_browser_search','OK') RETURNING id")

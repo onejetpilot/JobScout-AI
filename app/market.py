@@ -2,6 +2,7 @@ import re
 from collections import Counter, defaultdict
 
 from app.db import rows
+from app.hybrid import match_title, words
 from app.talent import active_versions, exact, resume_match_facts
 
 
@@ -28,7 +29,7 @@ def direction(card, broad=False):
             return 3
     else:
         title = re.sub(r"[\s‐‑–—_-]+", " ", (card["title"] or "").casefold())
-        if PRODUCT.search(title) and DATA.search(title):
+        if match_title(title) or (PRODUCT.search(title) and DATA.search(title)):
             return 3
         ids = [key for key, pattern in TITLE_PATTERNS.items() if pattern.search(title)]
     return ids[0] if len(ids) == 1 else None
@@ -55,10 +56,6 @@ def skill_ranking(cards):
         dict(skill=labels[key], count=n, share=round(100 * n / tagged, 1))
         for key, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:20]
     ]
-
-
-def words(text):
-    return " ".join(re.findall(r"\w+", (text or "").casefold().replace("ё", "е").replace("_", " ")))
 
 
 def catalogue(cards, profiles, hits):
