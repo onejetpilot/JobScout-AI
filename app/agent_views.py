@@ -35,7 +35,7 @@ def register(app, page, form, go, profiles):
         data = await form(request)
         action = data.get("action")
         def save():
-            if action not in ("save","stop","resume","demo","search","refresh"):
+            if action not in ("save","stop","stop_run","resume","demo","search","refresh"):
                 from fastapi import HTTPException
                 raise HTTPException(400, "Неизвестное действие")
             with engine.begin() as conn:
@@ -48,6 +48,13 @@ def register(app, page, form, go, profiles):
                         "auto_details": data.get("auto_details") == "yes",
                         "paused": preferences(conn, "hh_browser_options", {}).get("paused", False) and data.get("schedule") != "yes",
                     })
+                elif action == "stop_run":
+                    changed = query(conn, """
+                        UPDATE search_runs SET status='STOPPED',finished_at=now()
+                        WHERE id=:id AND adapter='hh_browser_search' AND status IN ('QUEUED','RUNNING')
+                        """, id=int(data.get("run", 0))).rowcount
+                    if not changed:
+                        return "Этот запуск уже завершён."
                 elif action == "stop":
                     config = preferences(conn, "hh_browser_options", {})
                     set_preference(conn, "hh_browser_options", config | {"schedule": False, "paused": True})
@@ -95,7 +102,9 @@ def register(app, page, form, go, profiles):
                     resume_checks(conn)
             return None
         result = await run_in_threadpool(save)
+        if action in ("search", "stop_run") and request.headers.get("accept") == "application/json":
+            return {"message": result or ""}
         if result:
             return page(request, "result.html", title="HH Browser Agent", message=result)
-        return go("/browser-agent")
+        return go("/" if data.get("origin") == "dashboard" else "/browser-agent")
 

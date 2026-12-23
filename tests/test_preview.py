@@ -93,6 +93,45 @@ def test_preview_workspace(db_client, preview_server):
         assert preferences(conn,"filters:/vacancies",{}) == saved
 
 
+def test_dashboard_search_controls(preview_server, monkeypatch):
+    from app.config import settings
+    from app.db import query, encode
+    monkeypatch.setattr(settings, "hh_browser_allowed", True)
+    with engine.begin() as conn:
+        query(conn, "UPDATE search_runs SET status='STOPPED', browser_retry_at=NULL WHERE adapter='hh_browser_search'")
+        query(conn, "UPDATE hh_detail_fetches SET next_retry_at=NULL WHERE status='BLOCKED'")
+    with sync_playwright() as w:
+        browser = w.chromium.launch()
+        p = browser.new_page(viewport={"width":1280,"height":800})
+        p.set_default_timeout(6500)
+        errors = []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(preview_server+"/")
+        assert not p.get_by_text("Подходят для отклика").count()
+        assert not p.locator('aside a[href="/recommendations"]').count()
+        assert p.locator(".days rect").count() == 7
+        p.click("#hh-control [value=search]")
+        p.wait_for_selector("#hh-control [value=stop_run]")
+        with engine.begin() as conn:
+            run = one(conn, "SELECT id FROM search_runs WHERE status='QUEUED' AND adapter='hh_browser_search'")
+            options = preferences(conn, "hh_browser_options", {})
+            query(conn, """UPDATE search_runs SET browser_cursor=CAST(:cursor AS jsonb),
+                  counters=CAST(:counts AS jsonb) WHERE id=:id""", id=run["id"],
+                  cursor=encode({"plan":[{}, {"phrase":"Product Manager","remote":True}],
+                                 "index":1,"url":"https://hh.ru/search/vacancy?page=3"}),
+                  counts=encode({"found":10,"new":4,"skipped":6,"finished_queries":1}))
+        p.get_by_text("«Product Manager» · Удалённо · Страница 4").wait_for()
+        assert p.locator("[data-activity=percent]").inner_text()=="50%"
+        assert p.locator("[data-activity=known]").inner_text()=="6"
+        p.click("#hh-control [value=stop_run]")
+        p.get_by_text("Остановлен",exact=True).wait_for()
+        assert p.url == preview_server+"/"
+        with engine.connect() as conn:
+            assert preferences(conn, "hh_browser_options", {}) == options
+        assert not errors
+        browser.close()
+
+
 def test_workspace_navigation_and_filter_reset(db_client, preview_server):
     with sync_playwright() as w:
         browser = w.chromium.launch()

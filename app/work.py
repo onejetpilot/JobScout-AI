@@ -7,9 +7,10 @@ from datetime import UTC, datetime
 
 from app.agent_jobs import tick_agent_search
 from app.hh_worker import tick_hh_details
+from app.rescore import SWEEP
 from app.config import engine, settings
 from app.db import digest, encode, one, query, rows
-from app.talent import ALGORITHM, LLMProvider, WEIGHTS, active_versions, current_recommendations, assess, match_key, preferences, resume_match_facts, set_preference
+from app.talent import ALGORITHM, LLMProvider, WEIGHTS, active_versions, current_recommendations, assess, match_key, preferences, score, resume_match_facts, set_preference
 
 LOGGER = logging.getLogger(__name__)
 WORK_LOCK = 624015552
@@ -42,21 +43,45 @@ def model_match(conn, card, version, weights, provider, refresh=False):
             query(conn, "UPDATE vacancy_matches SET created_at=now() WHERE id=:id", id=existing["id"])
         return True
     try:
-        result = provider.analyze(card, resume_match_facts(version))
+        facts = resume_match_facts(version)
+        result = provider.analyze(card, facts)
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return False
+    analysis = result.model_dump()
+    evaluated = score(card, facts, weights, version["profile_id"], analysis)
     query(conn, """
         INSERT INTO vacancy_matches(vacancy_id,resume_version_id,score,coverage,breakdown,matched_skills,gaps,
                                     explanation,status,algorithm_version,input_hash,model_id,analysis)
-        SELECT vacancy_id,resume_version_id,
-               CASE WHEN score IS NULL OR CAST(:fit AS integer) IS NULL THEN score
-                    ELSE round(score*0.7 + CAST(:fit AS integer)*0.3) END,
-               coverage,breakdown,matched_skills,gaps,
-               explanation,status,algorithm_version,:model_key,:model,CAST(:analysis AS jsonb)
+        SELECT vacancy_id,resume_version_id,:points,coverage,CAST(:parts AS jsonb),matched_skills,gaps,
+               explanation,:status,algorithm_version,:model_key,:model,CAST(:analysis AS jsonb)
         FROM vacancy_matches WHERE input_hash=:key AND algorithm_version=:algorithm
         ON CONFLICT(input_hash,algorithm_version) DO NOTHING
         """, key=key, algorithm=ALGORITHM, model_key=model_key, model=provider.model,
-          fit=result.fit, analysis=encode(result.model_dump()))
+          points=evaluated["score"], parts=encode(evaluated["breakdown"]),status=evaluated["status"],
+          analysis=encode(analysis))
+    return True
+
+
+def sweep_step(conn, state, versions, weights):
+    """One snapshot pair per transaction, under the normal worker lock."""
+    i, j = divmod(state["index"], len(state["versions"]))
+    version = next((v for v in versions if v["id"] == state["versions"][j]), None)
+    card = one(conn, "SELECT * FROM vacancies WHERE id=:id", id=state["ids"][i])
+    if not card or not version or len((card["description"] or card["snippet"] or "").strip()) < 40:
+        state["skipped"] += 1
+    else:
+        assess(conn, card, version, weights)
+        if not model_match(conn, card, version, weights, LLMProvider(), refresh=True):
+            state["attempts"] = state.get("attempts",0) + 1
+            if state["attempts"] < 3:
+                set_preference(conn, SWEEP, state)
+                return False
+            state["failed"] += 1
+    state.pop("attempts", None)
+    state["index"] += 1
+    if state["index"] >= state["total"]:
+        state.pop("ids")
+    set_preference(conn, SWEEP, state)
     return True
 
 
@@ -68,6 +93,9 @@ def tick_auto_match(conn):
     if not versions:
         return
     weights = preferences(conn, "weights", WEIGHTS)
+    sweep = preferences(conn, SWEEP, {})
+    if sweep.get("ids") and sweep.get("model")==settings.ollama_model:
+        return sweep_step(conn, sweep, versions.values(), weights)
     candidate = one(conn, """
         SELECT v.*, resume.id AS auto_resume, a.attempts, a.input_hash AS attempt_hash
         FROM vacancies v

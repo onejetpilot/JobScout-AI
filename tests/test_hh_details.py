@@ -215,6 +215,26 @@ def test_restricted_vacancy_in_extension_and_worker(tmp_path):
         assert (page.evaluate(script + '\ncapture("124")') or {}).get("state") != "ARCHIVED"
 
 
+def test_wait_for_delayed_results_and_pager(tmp_path):
+    from app import browser_agent
+    with browser_agent.browser_session(tmp_path / "delayed", demo=True) as context:
+        page = context.pages[0]
+        body = """<h1>Найдено 73 вакансии</h1><main></main><script>
+        function add(a,b) {
+          for (let i=a;i<b;i++) document.querySelector('main').insertAdjacentHTML('beforeend',
+            '<a data-qa="serp-item__title" href="/vacancy/'+(100+i)+'">Product</a>');
+        }
+        add(0,20);
+        setTimeout(()=>{add(20,50);document.body.insertAdjacentHTML('beforeend',
+          '<a data-qa="pager-next" href="?page=1">Далее</a>')},350);
+        </script>"""
+        page.route("https://hh.ru/search/vacancy", lambda route: route.fulfill(
+            status=200,content_type="text/html; charset=utf-8",body=body))
+        cards, following = browser_agent.search_page(page, "https://hh.ru/search/vacancy")
+        assert len(cards) == 50 and "149" in cards
+        assert following == "https://hh.ru/search/vacancy?page=1"
+
+
 def test_browser_follows_visible_next_page(tmp_path, monkeypatch):
     from app import browser_agent
     monkeypatch.setitem(browser_agent.DEMO_PAGES, "/search/vacancy",

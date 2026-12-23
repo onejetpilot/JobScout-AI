@@ -6,7 +6,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 
@@ -175,12 +175,47 @@ def health():
 
 def dashboard_activity(conn):
     run = one(conn, """
-        SELECT id,status,counters,started_at FROM search_runs WHERE adapter = 'hh_browser_search'
+        SELECT id,status,counters,started_at,error_summary,browser_retry_at,
+               browser_cursor->'plan'->((browser_cursor->>'index')::int) AS current_query,
+               jsonb_array_length(browser_cursor->'plan') AS planned,
+               browser_cursor->>'url' AS current_url
+        FROM search_runs WHERE adapter = 'hh_browser_search'
         ORDER BY (status='RUNNING') DESC,(status='QUEUED') DESC,id DESC LIMIT 1
     """)
     counts = run["counters"] if run else {}
-    return {"started": local(run["started_at"]) if run else "—", "found": counts.get("found", 0), "added": counts.get("new", 0), "run_id": run["id"] if run else 0,
-            "status": run["status"] if run else "NONE"}
+    status = run["status"] if run else "NONE"
+    busy = status in ("QUEUED", "RUNNING")
+    item = (run["current_query"] or {}) if run else {}
+    total = (run["planned"] or counts.get("total_queries", 0)) if run else 0
+    done = counts.get("finished_queries", 0)
+    labels = {"NONE": "Готов к запуску", "OK": "Завершён", "PARTIAL": "Есть расхождения",
+              "RUNNING": "Идёт поиск", "QUEUED": "Идёт поиск" if item else "В очереди",
+              "STOPPED": "Остановлен", "INTERRUPTED": "Прерван", "ERROR": "Ошибка",
+              "BLOCKED": "Доступ ограничен", "UNAVAILABLE": "Недоступен", "RETRY": "Пауза"}
+    detail = "Последний запуск · " + local(run["started_at"]) if run else "Поиск ещё не запускался"
+    if busy and item:
+        number = parse_qs(urlsplit(run["current_url"] or "").query).get("page", ["0"])[0]
+        region = "Удалённо" if item.get("remote") else "Москва и МО"
+        detail = f"«{item['phrase']}» · {region} · Страница {int(number)+1 if number.isdecimal() else 1}"
+    elif busy:
+        detail = "Подготовка запросов"
+    elif status == "PARTIAL" and (counts.get("audit_mismatches") or counts.get("audit_unknown")):
+        detail = local(run["started_at"])
+        if counts.get("audit_mismatches"):
+            detail += f" · Запросов с расхождениями: {counts['audit_mismatches']}"
+        if counts.get("audit_unknown"):
+            detail += f" · Без сверки: {counts['audit_unknown']}"
+        if not counts.get("audit_mismatches"):
+            labels["PARTIAL"] = "Неполная сверка"
+    elif run and run["error_summary"]:
+        detail = run["error_summary"]
+        if run["browser_retry_at"] and run["browser_retry_at"] > datetime.now(UTC):
+            detail += " До " + local(run["browser_retry_at"])
+    return {"started": local(run["started_at"]) if run else "—", "found": counts.get("found", 0),
+            "added": counts.get("new", 0), "known": counts.get("skipped", 0) + counts.get("updated", 0),
+            "run_id": run["id"] if run else 0, "status": status, "busy": busy,
+            "label": labels.get(status, "Ошибка"), "detail": detail, "done": done, "total": total,
+            "percent": f"{done * 100 // total}%" if total else "—"}
 
 
 def queue_status(conn):
@@ -303,6 +338,14 @@ def dashboard_stats(conn):
         label = "Автоматический анализ выключен"
     else:
         label = "Осталось сравнений · " + str(remaining)
+    sweep = preferences(conn, work.SWEEP, {})
+    if sweep.get("ids") and sweep.get("model") == settings.ollama_model:
+        analysis = dict(analysis, analysis_total=sweep["total"], analysis_done=sweep["index"])
+        label = "Разовый пересчёт всей базы · осталось " + str(sweep["total"] - sweep["index"])
+        if not preferences(conn, "hh_browser_options", {}).get("auto_analysis", True):
+            label += " · приостановлен"
+        if sweep["failed"]:
+            label += " · ошибок ИИ " + str(sweep["failed"])
     stats = dict(stats, **analysis, analysis_label=label)
     checked = stats["described"]
     return dict(stats, checked=checked, **queue_status(conn))
@@ -337,36 +380,33 @@ async def start_checks(request: Request):
     return go("/")
 
 
+def dashboard_days(conn):
+    return [dict(day=r["day"].strftime("%d.%m"), amount=r["amount"]) for r in rows(conn, """
+        WITH days AS (SELECT (now() AT TIME ZONE :zone)::date - n AS day FROM generate_series(0,6) AS n)
+        SELECT d.day,count(v.id) AS amount FROM days d LEFT JOIN vacancies v
+          ON v.first_seen_at >= (d.day::timestamp AT TIME ZONE :zone)
+         AND v.first_seen_at < ((d.day+1)::timestamp AT TIME ZONE :zone)
+        GROUP BY d.day ORDER BY d.day
+    """, zone=settings.local_timezone)]
+
+
 @app.get("/api/dashboard/activity")
 def get_dashboard_activity(request: Request, run_id: int = -1, status: str = ""):
     from fastapi.responses import JSONResponse
     with engine.connect() as conn:
         activity = dashboard_activity(conn)
         stats = dashboard_stats(conn)
+        daily = dashboard_days(conn)
     if activity["run_id"] == run_id and activity["status"] == status and status not in ("RUNNING", "QUEUED"):
         activity = None
-    return JSONResponse({"activity": activity, "stats": dict(stats), "csrf":request.state.csrf}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({"activity": activity, "daily": daily, "stats": dict(stats), "csrf":request.state.csrf}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
 def home(request: Request):
     with engine.connect() as conn:
         stats = dashboard_stats(conn)
-        daily = rows(conn, """
-            WITH days AS (SELECT (now() AT TIME ZONE :zone)::date - n AS day
-                          FROM generate_series(0,6) AS n)
-            SELECT d.day,count(v.id) AS amount FROM days d LEFT JOIN vacancies v
-              ON v.first_seen_at >= (d.day::timestamp AT TIME ZONE :zone)
-             AND v.first_seen_at < ((d.day+1)::timestamp AT TIME ZONE :zone)
-            GROUP BY d.day ORDER BY d.day
-        """, zone=settings.local_timezone)
-        runs = rows(conn, "SELECT * FROM search_runs WHERE adapter='local' ORDER BY id DESC LIMIT 1")
-        recommendations = features.current_recommendations(conn, limit=6, pending=True)
-        contacts = rows(conn, """
-            SELECT v.id,v.title,a.next_contact_at FROM applications a JOIN vacancies v ON v.id=a.vacancy_id
-            WHERE NOT a.hidden AND a.stage IN ('APPLIED','INTERVIEW','OFFER') AND a.next_contact_at IS NOT NULL
-            ORDER BY a.next_contact_at LIMIT 5
-            """)
+        daily = dashboard_days(conn)
         backups = {r["key"]: r["updated_at"] for r in rows(conn,
             "SELECT key,updated_at FROM app_settings WHERE key IN ('daily_backup','verified_backup')")}
         options = preferences(conn, "hh_browser_options", {})
@@ -376,18 +416,9 @@ def home(request: Request):
         failed = [worker_names.get(name, name) for name, state in work.worker_state.copy().items()
                   if not state["ok"] or (datetime.now(UTC)-state["at"]).total_seconds() > 300]
 
-        notifications = rows(conn, """
-            SELECT n.id,n.kind,n.created_at,n.vacancy_id,concat_ws(' · ',n.message,nullif(v.title,'')) AS message
-            FROM notifications n LEFT JOIN vacancies v ON v.id=n.vacancy_id
-            WHERE n.seen_at IS NULL AND n.kind NOT IN ('check','mail','reply')
-            AND (n.kind<>'relevant' OR (v.compare_selected AND NOT EXISTS (
-                SELECT FROM applications a WHERE a.vacancy_id=v.id AND (a.hidden OR a.stage<>'NEW')
-            ))) ORDER BY n.id DESC LIMIT 12
-        """)
         activity = dashboard_activity(conn)
-    return page(request, "home.html", title="Главная", stats=stats, activity=activity, runs=runs,
-                recommendations=recommendations, notifications=notifications, daily=daily,
-                contacts=contacts, backups=backups, failed=failed, options=options,
+    return page(request, "home.html", title="Главная", stats=stats, activity=activity, daily=daily,
+                backups=backups, failed=failed, options=options,
                 model=settings.ollama_model, browser=settings.hh_browser_allowed)
 
 

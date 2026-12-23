@@ -182,7 +182,7 @@ def register(app, page, form, go, vacancy, profiles, list_sql, filter_vacancies,
         if extracted is not None:
             source_text = extracted
         facts = {key: [line.strip()[:500] for line in data.get(key, "").splitlines()
-                      if line.strip()][:45] for key in CATEGORIES}
+                      if line.strip()][:600] for key in CATEGORIES}
         name = data.get("name", "").strip()[:160]
         profile = int(data.get("profile", 1))
         old = int(data.get("id") or 0)

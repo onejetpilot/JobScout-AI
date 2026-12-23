@@ -161,7 +161,37 @@ if (dashboard) {
     });
     let runId = dashboard.dataset.runId;
     let runStatus = dashboard.dataset.runStatus;
+    const control = document.getElementById("hh-control");
+    const message = document.getElementById("hh-feedback");
+    const launch = control.querySelector('[value="search"]');
+    const stop = control.querySelector('[value="stop_run"]');
+    const bar = document.getElementById("hh-progress");
+    let timer, generation = 0;
+    control.addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = event.submitter;
+        if (!button || button.disabled || button.hidden) return;
+        const data = new FormData(control, button);
+        generation++;
+        clearTimeout(timer);
+        button.disabled = true;
+        message.textContent = "";
+        try {
+            const response = await fetch(control.getAttribute("action"), {
+                method: "POST", body: data, headers: {Accept: "application/json"},
+                signal: AbortSignal.timeout(10000)
+            });
+            if (!response.ok) throw new Error();
+            message.textContent = (await response.json()).message;
+        } catch {
+            message.textContent = "Не удалось подтвердить действие. Проверьте журнал поиска.";
+        } finally {
+            await refreshDashboard();
+            button.disabled = false;
+        }
+    });
     async function refreshDashboard() {
+        const current = generation;
         try {
             const params = new URLSearchParams({ run_id: runId, status: runStatus });
             const response = await fetch("/api/dashboard/activity?" + params, {
@@ -169,7 +199,21 @@ if (dashboard) {
                 signal: AbortSignal.timeout(10000)
             });
             if (!response.ok) throw new Error("Dashboard unavailable");
-            const { activity, stats, csrf } = await response.json();
+            const { activity, stats, csrf, daily } = await response.json();
+            if (current !== generation) return;
+            control.elements.csrf.value = csrf;
+            if (start) start.querySelector("button").disabled = !stats.check_enabled;
+            const peak = Math.max(1, ...daily.map(d => d.amount));
+            dashboard.querySelectorAll(".days > div").forEach((element, i) => {
+                const {day, amount} = daily[i];
+                const height = 47 * amount / peak;
+                element.title = day + " · " + amount;
+                element.querySelector("small").textContent = day;
+                element.querySelector("b").textContent = amount;
+                const rect = element.querySelector("rect");
+                rect.setAttribute("height", height);
+                rect.setAttribute("y", 48 - height);
+            });
             if (start && csrf) start.elements.csrf.value = csrf;
             for (const element of dashboard.querySelectorAll("[data-stat]")) {
                 element.textContent = stats[element.dataset.stat];
@@ -185,6 +229,12 @@ if (dashboard) {
             if (activity) {
                 runId = activity.run_id;
                 runStatus = activity.status;
+                control.elements.run.value = runId;
+                control.closest(".finder").dataset.status = runStatus;
+                launch.hidden = activity.busy;
+                stop.hidden = !activity.busy;
+                bar.max = activity.total || 1;
+                bar.value = activity.done;
                 for (const element of dashboard.querySelectorAll("[data-activity]")) {
                     element.textContent = activity[element.dataset.activity];
                 }
@@ -192,10 +242,11 @@ if (dashboard) {
             connection.removeAttribute("data-error");
             connection.textContent = "Обновлено в " + stats.updated_time;
         } catch {
+            if (current !== generation) return;
             connection.setAttribute("data-error","");
             connection.textContent = "Счётчики временно недоступны. Повторяем запрос…";
         } finally {
-            window.setTimeout(refreshDashboard, 3000);
+            if (current === generation) timer = window.setTimeout(refreshDashboard, 3000);
         }
     }
     refreshDashboard();

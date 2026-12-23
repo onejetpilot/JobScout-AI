@@ -134,6 +134,25 @@ def displayed_result_count(page):
     return None
 
 
+TITLE_LINKS = 'a[data-qa="serp-item__title"][href], a[data-qa="vacancy-serp__vacancy-title"][href]'
+
+
+def wait_for_results(page, params):
+    # HH initially renders only 20 titles, then fills a 50-result page
+    # and replaces the navigation. Read both from the hydrated list.
+    total = displayed_result_count(page)
+    index = params.get("page", ["0"])[0]
+    if total == 0 or not index.isdecimal():
+        return
+    remaining = total - int(index) * 50 if total is not None else 50
+    target = min(50, max(1, remaining))
+    try:
+        page.locator(TITLE_LINKS).nth(target - 1).wait_for(state="attached", timeout=8000)
+    except BrowserTimeout:
+        # Preserve partial results. The query audit reports any shortfall.
+        pass
+
+
 def search_page(page, url, demo=False):
     read_page(page, url, demo)
     if urlsplit(page.url).path.rstrip("/") != "/search/vacancy":
@@ -143,6 +162,8 @@ def search_page(page, url, demo=False):
     actual = parse_qs(urlsplit(page.url).query)
     if any(sorted(actual.get(key, [])) != sorted(values) for key, values in expected.items()):
         raise HhDetailError("UNAVAILABLE", "HH изменил условия запроса. Выдача сохранена частично.")
+    if not demo:
+        wait_for_results(page, actual)
     next_link = page.locator('a[data-qa="pager-next"][href], a[rel="next"][href]').first
     next_url = urljoin(page.url, next_link.get_attribute("href") or "") if next_link.count() else None
     if not next_url:
@@ -169,9 +190,7 @@ def search_page(page, url, demo=False):
             page_params.setdefault(key, values)
         next_url = urlunsplit(parsed._replace(query=urlencode(page_params, doseq=True)))
     found = {}
-    selectors = ('a[data-qa="serp-item__title"][href], a[data-qa="vacancy-serp__vacancy-title"][href], '
-                 '[data-qa="vacancy-serp__vacancy"] a[data-qa="serp-item__title"][href]')
-    for raw in page.locator(selectors).evaluate_all("els => els.map(el => el.getAttribute('href'))"):
+    for raw in page.locator(TITLE_LINKS).evaluate_all("els => els.map(el => el.getAttribute('href'))"):
         absolute = urljoin(page.url, raw)
         if demo and is_allowed_url(absolute, True):
             absolute = "https://hh.ru" + urlsplit(absolute).path

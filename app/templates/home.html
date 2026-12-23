@@ -1,12 +1,33 @@
 {% extends 'base.html' %}
 {% block actions %}<div class="inline"><small id="dashboard-connection">Обновляем статистику</small>
-<a class="button primary" href="/vacancies">{{ icon('case') }} Смотреть вакансии</a></div>{% endblock %}
+<a class="button" href="/vacancies">{{ icon('case') }} Смотреть вакансии</a></div>{% endblock %}
 {% block content %}
 <div id="dashboard-live" data-run-id="{{ activity.run_id }}" data-run-status="{{ activity.status }}">
 <div class="metrics">
 {% for field,label,url,key in [('total','Всего в базе','/vacancies?hidden=yes','case'),('new','Новые за 7 дней','/vacancies?age=week&hidden=yes','plus'),('active','Активные','/vacancies?hidden=yes&status=ACTIVE','check'),('unknown','Не проверены','/vacancies?hidden=yes&status=UNKNOWN','clock')] %}
 <a class="metric" href="{{ url }}"><span class="avatar tone-{{ [0,2,1,3][loop.index0] }}">{{ icon(key) }}</span><div>{{ label }}<strong data-stat="{{ field }}">{{ stats[field] }}</strong></div></a>
 {% endfor %}</div>
+<section class="finder" data-status="{{ activity.status }}">
+<div class="finder-head">
+<h2>Поиск на HH</h2>
+<span class="chip" data-activity="label" role="status">{{ activity.label }}</span>
+<a href="/browser-agent">Журнал поиска {{ icon('right') }}</a>
+<form id="hh-control" method="post" action="/browser-agent">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="origin" value="dashboard">
+<input type="hidden" name="run" value="{{ activity.run_id }}">
+<button type="submit" name="action" value="search" class="primary" {% if activity.busy %}hidden{% endif %} {% if not browser %}disabled title="Поиск HH выключен"{% endif %}>{{ icon('search') }} Запустить поиск</button>
+<button type="submit" name="action" value="stop_run" {% if not activity.busy %}hidden{% endif %}><svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="2" fill="currentColor"/></svg>Остановить поиск</button>
+</form></div>
+<small id="hh-feedback" role="alert"></small>
+<div class="findgrid">
+<div class="track">
+<div><strong>Выполнено запросов</strong><b data-activity="percent">{{ activity.percent }}</b></div>
+<progress id="hh-progress" aria-label="Выполнено запросов" max="{{ activity.total or 1 }}" value="{{ activity.done }}"></progress>
+<div><small><span data-activity="done">{{ activity.done }}</span> из <span data-activity="total">{{ activity.total }}</span></small>
+<small data-activity="detail">{{ activity.detail }}</small></div></div>
+<div class="search-numbers">{% for key,label in [('found','Найдено'),('added','Добавлено'),('known','Уже в базе')] %}
+<div><small>{{ label }}</small><strong data-activity="{{ key }}">{{ activity[key] }}</strong></div>{% endfor %}</div>
+</div></section>
 <div class="monitor">
 <section class="pipeline">
 <div class="section-heading"><h2>Обработка вакансий</h2><a href="/browser-agent">Управление {{ icon('right') }}</a></div>
@@ -27,13 +48,9 @@
 <small role="status"></small></form>{% endif %}
 </section>
 <section class="search-summary">
-<div class="section-heading"><h2>Поиск HH</h2><a href="/browser-agent">Журнал {{ icon('right') }}</a></div>
-<div class="search-numbers">{% for key,label in [('found','Найдено'),('added','Добавлено')] %}
-<div><small>{{ label }}</small><strong data-activity="{{ key }}">{{ activity[key] }}</strong></div>{% endfor %}</div>
-<small>Запуск · <span data-activity="started">{{ activity.started }}</span></small>
-<h3>Добавлено по дням</h3>
+<div class="section-heading"><h2>Добавлено вакансий по дням</h2><small>Последние 7 дней</small></div>
 <div class="days">{% set peak=daily|map(attribute='amount')|max or 1 %}
-{% for d in daily %}<div title="{{ d.day.strftime('%d.%m.%Y') }} · {{ d.amount }}"><b>{{ d.amount }}</b><svg viewBox="0 0 32 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="32" y="{{ 48-47*d.amount/peak }}" height="{{ 47*d.amount/peak }}" rx="2"/></svg><small>{{ d.day.strftime('%d.%m') }}</small></div>{% endfor %}</div>
+{% for d in daily %}<div title="{{ d.day }} · {{ d.amount }}"><b>{{ d.amount }}</b><svg viewBox="0 0 32 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="32" y="{{ 48-47*d.amount/peak }}" height="{{ 47*d.amount/peak }}" rx="2"/></svg><small>{{ d.day }}</small></div>{% endfor %}</div>
 </section></div>
 <details class="system"><summary>Очередь и состояние системы · <span data-stat="pending_count">{{ stats.pending_count }}</span> в очереди · <span data-stat="failures">{{ stats.failures }}</span> ошибок</summary>
 <div class="inline">{% for key,label in [('recent','За 10 минут'),('retries','Повторные попытки'),('missing','Без описания'),('last_ok','Последнее добавление')] %}<small>{{ label }} · <b data-stat="{{ key }}">{{ stats[key] }}</b></small>{% endfor %}</div>
@@ -43,18 +60,5 @@
 
 </details>
 {% if failed %}<small class="queue-reason">Требуют внимания · {{ failed|join(', ') }}</small>{% endif %}
-</div>
-<div class="dashboard-grid">
-<section><div class="section-heading"><h2>Подходят для отклика</h2><a href="/recommendations">Все рекомендации {{ icon('right') }}</a></div>
-{% if recommendations %}<ul class="activity-list">{% for item in recommendations %}<li><span class="avatar">{{ (item.employer_name or 'HH')[:1]|upper }}</span><div><a href="/vacancies/{{ item.vacancy_id }}">{{ item.title or 'Вакансия HH' }}</a><small>{{ item.employer_name or "HH" }}</small></div>{% from "score.html" import scores %}{{ scores(item) }}</li>{% endfor %}</ul>{% else %}<p class="empty-hint">Чтобы получить рекомендации, нажмите «Сравнить с резюме» на интересующих вакансиях.</p>{% endif %}</section>
-<div class="inbox"><section class="dashboard-inbox">
-{% if contacts %}<h2>Ближайшие контакты</h2>{% for c in contacts %}<p><a href="/vacancies/{{ c.id }}">{{ c.title }}</a> · {{ c.next_contact_at|local }}</p>{% endfor %}{% endif %}
-<h2>Напоминания</h2>
-{% if notifications %}<ul class="activity-list">{% for n in notifications %}<li><span class="activity-icon" aria-hidden="true">{{ icon('clock') }}</span><div>{% if n.vacancy_id %}<a href="/vacancies/{{ n.vacancy_id }}">{{ n.message }}</a>{% else %}{{ n.message }}{% endif %}<small>{{ n.created_at|local }}</small></div></li>{% endfor %}</ul><form method="post" action="/notifications/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Отметить прочитанными</button></form>
-{% else %}<p class="empty-hint">Новых напоминаний пока нет.</p>{% endif %}<a class="inline-link" href="/board">Доска откликов {{ icon('right') }}</a></section>
-<section><div class="section-heading"><h2>Последний импорт</h2><a href="/settings">История {{ icon('right') }}</a></div>
-{% if runs %}{% set run=runs[0] %}<strong>{{ run.started_at|local }}</strong><p>Ручной импорт · {{ {'OK':'Завершён','RUNNING':'Выполняется','ERROR':'Ошибка','INTERRUPTED':'Прерван','PARTIAL':'Требует проверки'}.get(run.status,run.status) }}</p>
-{% if run.error_summary %}<p class="chip">{{ run.error_summary }}</p>{% endif %}{% if run.counters %}<p><small>Новых вакансий {{ run.counters.get('new',0) }}</small></p>{% endif %}
-{% else %}<p class="empty-hint">Импортов пока нет.</p>{% endif %}</section></div>
 </div>
 {% endblock %}

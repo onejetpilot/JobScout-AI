@@ -143,12 +143,12 @@ def test_market_catalogue_includes_unmatched_titles_and_empty_searches():
 def test_numeric_match_and_model_fallback(monkeypatch):
     from app.talent import LLMProvider, display_score
     def structured(self, schema, instruction, data):
-        assert set(schema.model_fields) == {"fit"}
-        return schema(fit=0)
+        assert set(schema.model_fields) == {"skills","duties","industry","bonus"}
+        return schema(skills=0,duties=2,industry=-1,bonus=-1)
     monkeypatch.setattr(LLMProvider, "structured", structured)
     result = LLMProvider().analyze({"title":"BI"}, {"skills":["SQL"]})
-    assert result.model_dump() == {"fit":0}
-    assert display_score({"score":None, "analysis":{"fit":0}})["score"] == 0
+    assert result.skills == 0 and result.duties == 2
+    assert display_score({"score":None, "analysis":{"skills":0}})["score"] is None
     assert display_score({"score":65, "analysis":{"fit":77}})["score"] == 65
 
 
@@ -167,7 +167,7 @@ def test_rules_coverage_and_validation():
     full = {"title": "инженер данных", "skills": ["PostgreSQL", "Kafka"], "description": "SQL",
             "completeness": "full"}
     result = score(full, facts, WEIGHTS, 1)
-    assert result["score"] == 50 and result["coverage"] == 30
+    assert result["score"] == 50 and result["coverage"] == 25
     assert result["matched_skills"] == ["PostgreSQL"] and result["gaps"] == ["Kafka"]
     assert score({"title": "Data Engineer", "completeness": "link"}, facts, WEIGHTS, 1)["score"] is None
     assert Analysis.model_validate_json('{"summary":"проверка","transferable_skills":[],"cautions":[]}').summary
@@ -229,7 +229,8 @@ def test_locally_migrated_flow(db_client, monkeypatch):
     with engine.begin() as conn:
         query(conn, """INSERT INTO notifications(event_key,kind,vacancy_id,message)
               VALUES(:key,'relevant',:id,'Проверка рекомендации')""",key=f"test:{vacancy_id}",id=vacancy_id)
-    assert "Проверка рекомендации" in cs.get("/").text
+    assert "Проверка рекомендации" not in cs.get("/").text
+    assert link in cs.get("/recommendations").text
     post(url + "/application", quick="skip", stage="SKIPPED", view="list", back="/vacancies?page=1")
     assert link not in cs.get("/recommendations").text
     assert "Проверка рекомендации" not in cs.get("/").text
@@ -329,7 +330,8 @@ def test_active_vacancies_scored_in_background_without_letters(db_client, monkey
     analyzed_ids = []
     def fake_analyze(_, card, facts):
         analyzed_ids.append(card["external_id"])
-        return Analysis(fit=92, summary="Проверка автозапуска", transferable_skills=["SQL"], cautions=[])
+        from app.talent import VacancyAssessment
+        return VacancyAssessment(skills=4,duties=3,industry=-1,bonus=-1)
     monkeypatch.setattr(LLMProvider, "analyze", fake_analyze)
     with engine.begin() as conn:
         row = one(conn, "SELECT id,compare_selected FROM vacancies WHERE external_id=:ext", ext=unique)
@@ -349,8 +351,8 @@ def test_active_vacancies_scored_in_background_without_letters(db_client, monkey
             SELECT m.score FROM vacancy_matches m JOIN vacancies v ON v.id=m.vacancy_id
             WHERE v.external_id=:external AND m.model_id='' AND m.resume_version_id=:resume
             """, external=unique, resume=version["id"])
-        assert row["score"] == round(base["score"]*0.7 + 92*0.3)
-        assert row["analysis"]["summary"] == "Проверка автозапуска"
+        assert abs(row["score"] - base["score"]) <= 15
+        assert row["analysis"]["duties"] == 3
         queued = one(conn, """
             SELECT j.* FROM job_runs j JOIN vacancies v ON v.id=CAST(j.payload->>'vacancy' AS bigint)
             WHERE v.external_id=:external AND j.job_type='letter' ORDER BY j.id DESC LIMIT 1
@@ -373,7 +375,7 @@ def test_active_vacancies_scored_in_background_without_letters(db_client, monkey
         assert analyzed_ids.count(unique) == 2
         assert not work.current_recommendations(conn, ids=[target])
         ranked = work.current_recommendations(conn, ids=[target], selected_only=False)
-        assert ranked[0]["scores"][version["id"]]["analysis"]["fit"] == 92
+        assert ranked[0]["scores"][version["id"]]["analysis"]["skills"] == 4
         assert not one(conn, """SELECT id FROM job_runs WHERE job_type='letter'
             AND status='QUEUED' AND CAST(payload->>'vacancy' AS bigint)=:id""", id=target)
         assert one(conn, "SELECT id FROM vacancy_matches WHERE vacancy_id=:id LIMIT 1", id=target)

@@ -10,4 +10,13 @@
 {% else %}
 {% from "score.html" import badge %}
 <div class="resume-scores">{% for item in matches|sort(attribute='resume.id') %}<span>{{ item.resume.name }} {{ badge(item.match) }}</span>{% endfor %}</div>
+<details><summary>Как рассчитаны баллы</summary>
+<small>Учитываются доступные критерии. Стаж оценивается по релевантным местам работы. Зарплата и формат работы на балл не влияют.</small>
+{% for item in matches|sort(attribute='resume.id') if item.match %}
+<h3>{{ item.resume.name }}</h3><small>{{ item.match.source }}</small>
+{% for key,label in criteria.items() if key in item.match.breakdown %}
+<div class="section-heading"><span>{{ label }}</span><b>{{ (item.match.breakdown[key]*100)|round|int }}%</b></div>
+{% endfor %}
+{% if item.match.gaps %}<small>Не найдены в тексте резюме · {{ item.match.gaps|join(', ') }}</small>{% endif %}
+{% endfor %}</details>
 {% endif %}</section>
